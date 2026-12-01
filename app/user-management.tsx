@@ -631,7 +631,7 @@ export default function UserManagementScreen() {
                   ) : null}
                   {u.createdAt && !isMe ? (
                     <Text style={[styles.sub, { color: colors.textMuted }]}>
-                      أُضيف: {u.createdAt.split('T')[0]}
+                      أُضيف: {(u.createdAt ?? "").split('T')[0]}
                     </Text>
                   ) : null}
                 </View>

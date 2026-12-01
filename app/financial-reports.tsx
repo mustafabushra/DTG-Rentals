@@ -197,7 +197,7 @@ export default function FinancialReportsScreen() {
           tenantName: t?.name ?? '—', propertyName: prop?.name ?? '—',
           unitNum: u?.number ?? '—', currency: cur,
         };
-      }).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+      }).sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
 
     return { totalRevenue, leaseRevenue, holidayRevenue, collected, overdue, collectionRate, barData, byProperty, byOwner, overdueList };
   }, [filteredPayments, filteredContracts, filteredProperties, filteredBookings, units, owners, tenants, properties, contracts, months]);

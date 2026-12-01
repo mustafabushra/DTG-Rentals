@@ -256,7 +256,7 @@ export default function LedgerScreen() {
 
       const contractPayments = payments
         .filter(p => p.contractId === contract.id)
-        .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+        .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
 
       const contractCurrency = resolvePaymentCurrency(
         { currency: contract.currency, contractId: contract.id },

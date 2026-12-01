@@ -64,7 +64,7 @@ export function buildUpcoming(src: Src, opts: { today?: string; days?: number } 
     const c = contract.get(p.contractId); if (!c) continue;
     const t = tenant.get(c.tenantId);
     out.push({
-      id: `r-${p.id}`, kind: 'rent', date: p.dueDate.slice(0, 10), daysLeft: daysBetween(today, p.dueDate),
+      id: `r-${p.id}`, kind: 'rent', date: (p.dueDate ?? "").slice(0, 10), daysLeft: daysBetween(today, p.dueDate),
       title: `إيجار ${t?.name ?? 'مستأجر'}`, subtitle: place(c.unitId),
       amount: p.amount, currency: p.currency ?? cur(c), route: `/payment/${p.id}`,
       contractId: c.id, paymentId: p.id, tenantName: t?.name, tenantPhone: t?.phone,
@@ -75,7 +75,7 @@ export function buildUpcoming(src: Src, opts: { today?: string; days?: number } 
     if (c.status !== 'active' || !inWindow(c.endDate)) continue;
     const t = tenant.get(c.tenantId);
     out.push({
-      id: `c-${c.id}`, kind: 'contract_end', date: c.endDate.slice(0, 10), daysLeft: daysBetween(today, c.endDate),
+      id: `c-${c.id}`, kind: 'contract_end', date: (c.endDate ?? "").slice(0, 10), daysLeft: daysBetween(today, c.endDate),
       title: `ينتهي عقد ${t?.name ?? 'مستأجر'}`, subtitle: place(c.unitId),
       amount: c.annualValue, currency: cur(c), route: `/contract/${c.id}`,
       contractId: c.id, tenantName: t?.name, tenantPhone: t?.phone,
@@ -101,7 +101,7 @@ export function buildUpcoming(src: Src, opts: { today?: string; days?: number } 
 
   // نفس اليوم: انتهاء العقود أولاً (أهم من دفعة)، ثم الإيجار
   const order: Record<UpcomingKind, number> = { contract_end: 0, rent: 1, document: 2, calendar: 3 };
-  return out.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
+  return out.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || order[a.kind] - order[b.kind]);
 }
 
 /** "اليوم"، "بكرة"، "بعد 5 أيام"، "بعد 3 أسابيع" */

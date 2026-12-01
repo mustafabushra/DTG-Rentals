@@ -149,7 +149,7 @@ export default function CalendarScreen() {
   // ── Upcoming alerts (next 30 days) ────────────────────────────────────────
   const upcomingAlerts = useMemo(() =>
     allEvents.filter(e => { const d = daysFromNow(e.date); return d >= 0 && d <= 30; })
-      .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8),
+      .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")).slice(0, 8),
     [allEvents]);
 
   // ── Navigation helpers ─────────────────────────────────────────────────────
@@ -196,7 +196,7 @@ export default function CalendarScreen() {
     for (let i = 0; i < flatDays.length; i += 7) weeks.push(flatDays.slice(i, i + 7));
 
     const eventsMap: Record<string, CalendarEvent[]> = {};
-    allEvents.filter(e => e.date.startsWith(monthPrefix)).forEach(e => {
+    allEvents.filter(e => (e.date ?? "").startsWith(monthPrefix)).forEach(e => {
       if (!eventsMap[e.date]) eventsMap[e.date] = [];
       eventsMap[e.date].push(e);
     });
@@ -208,13 +208,13 @@ export default function CalendarScreen() {
     if (selected) return allEventsMap[selected] ?? [];
     if (viewMode === 'monthly') {
       const monthPrefix = `${viewYear}-${pad(viewMonth + 1)}`;
-      return allEvents.filter(e => e.date.startsWith(monthPrefix)).sort((a, b) => a.date.localeCompare(b.date));
+      return allEvents.filter(e => (e.date ?? "").startsWith(monthPrefix)).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
     }
     if (viewMode === 'weekly') {
       const weekEnd = addDays(weekStart, 6);
-      return allEvents.filter(e => e.date >= weekStart && e.date <= weekEnd).sort((a, b) => a.date.localeCompare(b.date));
+      return allEvents.filter(e => e.date >= weekStart && e.date <= weekEnd).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
     }
-    return allEvents.filter(e => e.date.startsWith(`${viewYear}-`)).sort((a, b) => a.date.localeCompare(b.date));
+    return allEvents.filter(e => (e.date ?? "").startsWith(`${viewYear}-`)).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
   }, [selected, viewMode, allEvents, allEventsMap, viewYear, viewMonth, weekStart]);
 
   // ── Navigate to entity ────────────────────────────────────────────────────
@@ -393,7 +393,7 @@ export default function CalendarScreen() {
   const renderYearly = () => {
     const months = Array.from({ length: 12 }, (_, m) => {
       const prefix = `${viewYear}-${pad(m + 1)}`;
-      const events = allEvents.filter(e => e.date.startsWith(prefix));
+      const events = allEvents.filter(e => (e.date ?? "").startsWith(prefix));
       const urgentCount = events.filter(e => { const d = daysFromNow(e.date); return d >= 0 && d <= 7; }).length;
       const overdueCount = events.filter(e => daysFromNow(e.date) < 0).length;
       return { m, prefix, events, urgentCount, overdueCount };
@@ -443,7 +443,7 @@ export default function CalendarScreen() {
         {/* Yearly summary */}
         <View style={[styles.yearlySummary, { borderTopColor: colors.border }]}>
           {(() => {
-            const yEvents = allEvents.filter(e => e.date.startsWith(`${viewYear}-`));
+            const yEvents = allEvents.filter(e => (e.date ?? "").startsWith(`${viewYear}-`));
             const overdue = yEvents.filter(e => daysFromNow(e.date) < 0).length;
             const urgent  = yEvents.filter(e => { const d = daysFromNow(e.date); return d >= 0 && d <= 7; }).length;
             return [

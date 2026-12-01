@@ -305,7 +305,7 @@ export default function DashboardScreen() {
     return events
       .filter(e => { if (seen.has(e.id)) return false; seen.add(e.id); return true; })
       .filter(e => { const d = daysFromNow(e.date); return d >= -30 && d <= 60; })
-      .sort((a, b) => a.date.localeCompare(b.date))
+      .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))
       .slice(0, 12);
   }, [calendarEvents, contracts, payments, maintenance, attachments, currentUser, owners, properties, units]);
 
@@ -412,7 +412,7 @@ export default function DashboardScreen() {
       // Estimate vacant since: find last contract end date for this unit
       const lastContract = contracts
         .filter(c => c.unitId === u.id && c.status !== 'active')
-        .sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
+        .sort((a, b) => (b.endDate ?? "").localeCompare(a.endDate ?? ""))[0];
       const vacantDays = lastContract
         ? Math.max(0, Math.ceil((Date.now() - new Date(lastContract.endDate).getTime()) / 86400000))
         : undefined;

@@ -56,7 +56,7 @@ export default function VouchersScreen() {
       .filter(v => propertyId === 'all' || (propertyId === 'office' ? !v.propertyId : v.propertyId === propertyId))
       .filter(v => !q || [v.number, v.partyName, v.description, v.referenceNumber, propName(v.propertyId)]
         .some(x => (x ?? '').includes(q)))
-      .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
+      .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || b.seq - a.seq);
   }, [vouchers, type, status, period, from, to, propertyId, search, properties]);
 
   // المجاميع لكل عملة: قبض / صرف / صافي

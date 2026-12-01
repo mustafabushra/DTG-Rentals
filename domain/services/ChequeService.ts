@@ -86,7 +86,7 @@ export const ChequeService = {
     // الأهم أولاً: المرتد، ثم الجاهز للإيداع، ثم البقية بتاريخ الشيك
     const rank = (r: ChequeRow) =>
       r.cheque.status === 'bounced' ? 0 : r.depositDue ? 1 : r.cheque.status === 'deposited' ? 2 : r.cheque.status === 'held' ? 3 : 4;
-    return rows.sort((a, b) => rank(a) - rank(b) || a.cheque.date.localeCompare(b.cheque.date));
+    return rows.sort((a, b) => rank(a) - rank(b) || (a.cheque.date ?? "").localeCompare(b.cheque.date ?? ""));
   },
 
   summarize(rows: ChequeRow[]) {
@@ -110,7 +110,7 @@ export const ChequeService = {
     const start = digits ? Number(digits[1]) : NaN;
     const width = digits ? digits[1].length : 0;
     return [...installments]
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""))
       .map((inst, i) => ({
         paymentId: inst.id,
         cheque: {

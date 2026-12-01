@@ -80,7 +80,7 @@ export function buildOwnerStatement(
   overdue.forEach(l => { tot(l.currency).overdue += l.amount; });
   for (const x of t.values()) x.net = x.income - x.expenses;
 
-  const byDate = (a: StatementLine, b: StatementLine) => a.date.localeCompare(b.date);
+  const byDate = (a: StatementLine, b: StatementLine) => (a.date ?? "").localeCompare(b.date ?? "");
   return {
     properties: [...rows.values()].sort((a, b) => b.net - a.net),
     totals: [...t.values()],

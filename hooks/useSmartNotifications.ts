@@ -213,7 +213,7 @@ export function useSmartNotifications() {
     return list.sort((a, b) => {
       const uDiff = urgencyOrder[a.urgency] - urgencyOrder[b.urgency];
       if (uDiff !== 0) return uDiff;
-      return b.date.localeCompare(a.date);
+      return (b.date ?? "").localeCompare(a.date ?? "");
     });
   }, [contracts, installments, maintenance, attachments, notificationPrefs]);
 

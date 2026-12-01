@@ -229,7 +229,7 @@ export const CollectionService = {
     // الأقساط داخل كل صف بترتيب الاستحقاق، والصفوف بالأولوية:
     // الأكثر تأخراً أولاً، ثم الأكبر مبلغاً عند تساوي التأخير.
     const list = Array.from(rows.values());
-    list.forEach(r => r.items.sort((a, b) => a.dueDate.localeCompare(b.dueDate)));
+    list.forEach(r => r.items.sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "")));
     list.sort((a, b) =>
       b.maxDaysOverdue - a.maxDaysOverdue ||
       b.totalDue - a.totalDue ||

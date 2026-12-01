@@ -61,7 +61,7 @@ export default function ContractsScreen() {
     return list.sort((a, b) => {
       const aa = a.status === 'active' ? 0 : 1, bb = b.status === 'active' ? 0 : 1;
       if (aa !== bb) return aa - bb;
-      return aa === 0 ? a.endDate.localeCompare(b.endDate) : b.endDate.localeCompare(a.endDate);
+      return aa === 0 ? (a.endDate ?? "").localeCompare(b.endDate ?? "") : (b.endDate ?? "").localeCompare(a.endDate ?? "");
     });
   }, [contracts, tenants, units, properties, search, activeFilter]);
 

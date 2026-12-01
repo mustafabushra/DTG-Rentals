@@ -34,7 +34,7 @@ export function PropertyFinancePanel({ propertyId }: { propertyId: string }) {
   const list = useMemo(() => expenses
     .filter(e => e.scope === 'property' && e.propertyId === propertyId && e.status === 'active')
     .filter(e => period === 'all' || inRange(e.date, from, to))
-    .sort((a, b) => b.date.localeCompare(a.date))
+    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
     .slice(0, 8), [expenses, propertyId, period, from, to]);
 
   const margin = net.income > 0 ? Math.round((net.net / net.income) * 100) : null;

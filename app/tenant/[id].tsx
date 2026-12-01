@@ -38,7 +38,7 @@ export default function TenantDetailScreen() {
   const ids = new Set(tenantContracts.map(c => c.id));
   const list = useMemo(() => payments
     .filter(p => ids.has(p.contractId))
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [payments, contracts, id]);
+    .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? "")), [payments, contracts, id]);
 
   if (!tenant) {
     return (
@@ -143,7 +143,7 @@ export default function TenantDetailScreen() {
                 const filled = c !== colors.border;
                 return (
                   <TouchableOpacity key={p.id} onPress={() => router.push(`/payment/${p.id}` as any)} style={styles.cell} accessibilityLabel={`القسط ${p.installmentNumber}: ${label(p)}`}>
-                    <View style={[styles.block, { backgroundColor: filled ? c : 'transparent', borderColor: c }, p.dueDate.slice(0, 7) === today.slice(0, 7) && { borderWidth: 2, borderColor: colors.text }]}>
+                    <View style={[styles.block, { backgroundColor: filled ? c : 'transparent', borderColor: c }, (p.dueDate ?? "").slice(0, 7) === today.slice(0, 7) && { borderWidth: 2, borderColor: colors.text }]}>
                       {p.cheque && p.status !== 'paid' && <Ionicons name="card" size={11} color="#fff" />}
                     </View>
                     <Text style={[styles.cellLbl, { color: colors.textMuted }]}>{MONTHS[d.getMonth()].slice(0, 3)}</Text>

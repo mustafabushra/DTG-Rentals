@@ -103,8 +103,8 @@ export function buildOwnerTimeline(src: Src, opts: { ownerId?: string; today?: s
   }
 
   // الأحدث أولاً؛ القادم يظهر في الأعلى بترتيب الأقرب
-  const upcoming = out.filter(e => e.upcoming).sort((a, b) => a.date.localeCompare(b.date));
-  const past = out.filter(e => !e.upcoming).sort((a, b) => b.date.localeCompare(a.date));
+  const upcoming = out.filter(e => e.upcoming).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+  const past = out.filter(e => !e.upcoming).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
   return [...upcoming, ...past];
 }
 
