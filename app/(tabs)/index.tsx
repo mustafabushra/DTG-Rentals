@@ -29,6 +29,7 @@ import { useSmartNotifications } from '../../hooks/useSmartNotifications';
 import { useRequests } from '../../context/RequestsProvider';
 import { useErrorLogs } from '../../hooks/useErrorLogs';
 import { AttentionList, type AttentionItem } from '../../components/dashboard/AttentionList';
+import { DepositService } from '../../domain/services/DepositService';
 
 const ARABIC_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو',
                        'يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -546,6 +547,17 @@ export default function DashboardScreen() {
         detail: 'جدّدها أو سجّل خروج المستأجر عشان تصح الأرقام',
         count: staleActive.length,
         route: '/renewals',
+      });
+    }
+    const depositDue = contracts.filter(c => DepositService.needsSettlement(c as any, todayIso));
+    if (depositDue.length) {
+      const c0 = depositDue[0];
+      items.push({
+        key: 'deposits', tone: 'warning', icon: 'shield-checkmark-outline',
+        title: `${depositDue.length} ${depositDue.length === 1 ? 'تأمين ما تسوّى' : 'تأمينات ما تسوّت'} بعد خروج المستأجر`,
+        detail: 'سجّل كم رجع للمستأجر وكم انخصم',
+        count: depositDue.length,
+        route: depositDue.length === 1 ? `/contract/${c0.id}` : '/(tabs)/contracts',
       });
     }
     if (expiringContracts.length) {

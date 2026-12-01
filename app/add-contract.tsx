@@ -13,6 +13,7 @@ import { FormContainer } from '../components/ui/FormContainer';
 import { AlertModal } from '../components/ui/Modal';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { COUNTRY_CURRENCY_OPTIONS, getCurrency } from '../utils/currency';
+import { DepositService, cleanDeposit } from '../domain/services/DepositService';
 
 export default function AddContractScreen() {
   const insets = useSafeAreaInsets();
@@ -22,6 +23,7 @@ export default function AddContractScreen() {
   const [form, setForm] = useState({
     unitId: '', tenantId: '', startDate: '', endDate: '',
     annualValue: '', installmentsCount: '', notes: '', currency: '',
+    deposit: '', depositReceived: 'yes',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -47,6 +49,8 @@ export default function AddContractScreen() {
     if (form.startDate && form.endDate && form.endDate <= form.startDate) e.endDate = 'تاريخ النهاية يجب أن يكون بعد البداية';
     if (!form.annualValue || isNaN(Number(form.annualValue)) || Number(form.annualValue) <= 0) e.annualValue = 'القيمة السنوية مطلوبة';
     if (!form.installmentsCount || isNaN(Number(form.installmentsCount)) || Number(form.installmentsCount) < 1) e.installmentsCount = 'عدد الأقساط مطلوب';
+    const dep = DepositService.fromForm(form.deposit, form.depositReceived === 'yes');
+    if (!dep.ok) e.deposit = dep.error;
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -65,6 +69,7 @@ export default function AddContractScreen() {
       status:           'active',
       currency:         effectiveCurrency,
       notes:            form.notes.trim() || undefined,
+      deposit:          (() => { const r = DepositService.fromForm(form.deposit, form.depositReceived === 'yes'); return r.ok && r.value ? cleanDeposit(r.value) : undefined; })(),
       createdAt:        new Date().toISOString().split('T')[0],
     };
     // لا يُغلق النموذج إلا بعد تأكيد الحفظ: المعاملة قد ترفض وحدةً صارت مؤجَّرة
@@ -138,6 +143,19 @@ export default function AddContractScreen() {
             error={errors.annualValue}
           />
           <FormSelect label="عدد الأقساط" value={form.installmentsCount} options={installmentOptions} onSelect={set('installmentsCount')} required placeholder="اختر عدد الأقساط..." error={errors.installmentsCount} />
+          <FormInput
+            label={`مبلغ التأمين (${currencyMeta.symbol}) — اختياري`}
+            value={form.deposit}
+            onChangeText={set('deposit')}
+            placeholder="يرجع للمستأجر عند الخروج"
+            keyboardType="decimal-pad"
+            icon="shield-checkmark-outline"
+            error={errors.deposit}
+          />
+          {!!form.deposit.trim() && Number(form.deposit) > 0 && (
+            <FormSelect label="استلمت التأمين؟" value={form.depositReceived} onSelect={set('depositReceived')}
+              options={[{ label: 'إيه، استلمته', value: 'yes' }, { label: 'لا، لسا', value: 'no' }]} />
+          )}
           <FormInput label="ملاحظات (اختياري)" value={form.notes} onChangeText={set('notes')} placeholder="أي ملاحظات إضافية..." multiline numberOfLines={3} icon="document-text-outline" />
         </ScrollView>
       </FormContainer>

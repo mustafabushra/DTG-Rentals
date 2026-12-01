@@ -167,6 +167,8 @@ export interface Contract {
   closedAt?: string;
   renewedAt?: string;           // تاريخ آخر تجديد — سجل تاريخي للمدد السابقة
   previousEndDate?: string;     // نهاية الفترة السابقة قبل التجديد
+  /** التأمين (مبلغ الضمان) — مو دخل، يرجع للمستأجر عند الخروج */
+  deposit?: import('../domain/services/DepositService').Deposit | null;
 }
 
 export interface Payment {

@@ -14,6 +14,7 @@ import { FormContainer } from '../../components/ui/FormContainer';
 import { ConfirmModal, AlertModal } from '../../components/ui/Modal';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { COUNTRY_CURRENCY_OPTIONS, getCurrency } from '../../utils/currency';
+import { DepositService, cleanDeposit } from '../../domain/services/DepositService';
 
 export default function EditContractScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,6 +32,8 @@ export default function EditContractScreen() {
     status: contract?.status || 'active',
     notes: contract?.notes || '',
     currency: contract?.currency || 'SAR',
+    deposit: contract?.deposit?.amount ? String(contract.deposit.amount) : '',
+    depositReceived: contract?.deposit && contract.deposit.status !== 'pending' ? 'yes' : (contract?.deposit ? 'no' : 'yes'),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -48,6 +51,8 @@ export default function EditContractScreen() {
         status: contract.status || 'active',
         notes: contract.notes || '',
         currency: contract.currency || 'SAR',
+        deposit: contract.deposit?.amount ? String(contract.deposit.amount) : '',
+        depositReceived: contract.deposit && contract.deposit.status !== 'pending' ? 'yes' : (contract.deposit ? 'no' : 'yes'),
       });
     }
   }, [contract?.id]);
@@ -66,6 +71,8 @@ export default function EditContractScreen() {
     if (form.endDate && form.startDate && form.endDate <= form.startDate) e.endDate = 'تاريخ النهاية يجب أن يكون بعد البداية';
     if (!form.annualValue || isNaN(Number(form.annualValue))) e.annualValue = 'القيمة السنوية مطلوبة';
     if (!form.installmentsCount || isNaN(Number(form.installmentsCount))) e.installmentsCount = 'عدد الأقساط مطلوب';
+    const dep = DepositService.fromForm(form.deposit, form.depositReceived === 'yes', contract.deposit ?? undefined);
+    if (!dep.ok) e.deposit = dep.error;
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -96,6 +103,7 @@ export default function EditContractScreen() {
       status: form.status as any,
       notes: form.notes.trim() || undefined,
       currency: form.currency,
+      deposit: (() => { const r = DepositService.fromForm(form.deposit, form.depositReceived === 'yes', contract.deposit ?? undefined); return r.ok ? cleanDeposit(r.value) : contract.deposit ?? null; })(),
     };
 
     const financialChange =
@@ -148,6 +156,12 @@ export default function EditContractScreen() {
         <FormInput label={`القيمة السنوية (${getCurrency(form.currency).symbol})`} value={form.annualValue} onChangeText={set('annualValue')} keyboardType="number-pad" required icon="cash-outline" error={errors.annualValue} />
         <FormSelect label="عدد الأقساط" value={form.installmentsCount} options={installmentOptions} onSelect={set('installmentsCount')} required error={errors.installmentsCount} />
         <FormSelect label="حالة العقد" value={form.status} options={statusOptions} onSelect={set('status')} required />
+        <FormInput label={`مبلغ التأمين (${getCurrency(form.currency).symbol}) — اختياري`} value={form.deposit} onChangeText={set('deposit')}
+          keyboardType="decimal-pad" icon="shield-checkmark-outline" error={errors.deposit} placeholder="يرجع للمستأجر عند الخروج" />
+        {!!form.deposit.trim() && Number(form.deposit) > 0 && contract.deposit?.status !== 'returned' && (
+          <FormSelect label="استلمت التأمين؟" value={form.depositReceived} onSelect={set('depositReceived')}
+            options={[{ label: 'إيه، استلمته', value: 'yes' }, { label: 'لا، لسا', value: 'no' }]} />
+        )}
         <FormInput label="ملاحظات (اختياري)" value={form.notes} onChangeText={set('notes')} multiline numberOfLines={3} icon="document-text-outline" />
       </ScrollView></FormContainer>
 

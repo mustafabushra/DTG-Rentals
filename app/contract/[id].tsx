@@ -21,6 +21,7 @@ import { CurrencyText } from '../../components/ui/CurrencyText';
 import { isAdminRole } from '../../utils/roleUtils';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { CURRENCIES, getCurrency } from '../../utils/currency';
+import { DepositCard } from '../../components/contracts/DepositCard';
 
 const statusColors: Record<string, string> = {
   active:     '#079455',
@@ -453,6 +454,13 @@ export default function ContractDetailScreen() {
             <Text style={[styles.emptyText, { color: colors.textMuted }]}>لا توجد أقساط مسجلة</Text>
           )}
         </View>
+
+        {/* التأمين */}
+        <DepositCard
+          contract={contract}
+          canWrite={canWrite}
+          onSave={deposit => updateContract(id!, { deposit } as any)}
+        />
 
         {/* Notes */}
         {contract.notes && (
