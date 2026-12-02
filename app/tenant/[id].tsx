@@ -18,6 +18,7 @@ import { CurrencyText } from '../../components/ui/CurrencyText';
 import { formatDate } from '../../data/mockData';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { resolvePaymentCurrency } from '../../utils/currency';
+import { DEPOSIT_STATUS } from '../../domain/services/DepositService';
 import { CollectionService } from '../../domain/services/CollectionService';
 import { CHEQUE_STATUS } from '../../domain/services/ChequeService';
 
@@ -131,6 +132,25 @@ export default function TenantDetailScreen() {
             <CurrencyText amount={paidYear} currency={mainCur} size={18} color={colors.success} />
           </View>
         </View>
+
+        {/* التأمين: من آخر عقد له فيه تأمين */}
+        {(() => {
+          const dc = [...tenantContracts].filter(c => c.deposit).sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''))[0];
+          if (!dc?.deposit) return null;
+          const st = DEPOSIT_STATUS[dc.deposit.status];
+          return (
+            <TouchableOpacity onPress={() => router.push(`/contract/${dc.id}` as any)}
+              style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+              <Ionicons name="shield-checkmark-outline" size={22} color={colors.primary} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.statLbl, { color: colors.textMuted }]}>التأمين</Text>
+                <CurrencyText amount={dc.deposit.amount} currency={dc.currency ?? mainCur} size={17} color={colors.text} />
+              </View>
+              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{st?.label}</Text>
+              <Ionicons name="chevron-back" size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          );
+        })()}
 
         {/* شريط الأقساط: كل مربع قسط، اضغطه يفتح */}
         {list.length > 0 && (

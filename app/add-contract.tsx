@@ -18,12 +18,12 @@ import { DepositService, cleanDeposit } from '../domain/services/DepositService'
 export default function AddContractScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { units, tenants, properties, contracts, addContract, systemSettings, externalOwnedUnits, financialUnitIds } = useApp();
+  const { units, tenants, properties, contracts, addContract, updateContract, systemSettings, externalOwnedUnits, financialUnitIds } = useApp();
 
   const [form, setForm] = useState({
     unitId: '', tenantId: '', startDate: '', endDate: '',
     annualValue: '', installmentsCount: '', notes: '', currency: '',
-    deposit: '', depositReceived: 'yes',
+    deposit: '', depositReceived: 'yes', depositSource: 'transfer',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -34,6 +34,12 @@ export default function AddContractScreen() {
   const selectedProperty = selectedUnit ? properties.find(p => p.id === selectedUnit.propertyId) : null;
   const effectiveCurrency = form.currency || selectedProperty?.currency || systemSettings?.currency || 'SAR';
   const currencyMeta = getCurrency(effectiveCurrency);
+
+  // التأمين: لو المستأجر السابق على نفس الوحدة تأمينه لسا عندنا، ممكن ينتقل للجديد
+  // (الجديد يدفع للقديم مباشرة، والمبلغ يبقى عندنا)
+  const prevDepositContract = form.unitId ? DepositService.transferableFrom(contracts as any[], form.unitId) : undefined;
+  const prevTenantName = prevDepositContract ? tenants.find(t => t.id === prevDepositContract.tenantId)?.name : undefined;
+  const transferring = !!prevDepositContract && form.depositSource === 'transfer';
 
   const validate = () => {
     const e: Record<string, string> = {};
@@ -49,16 +55,22 @@ export default function AddContractScreen() {
     if (form.startDate && form.endDate && form.endDate <= form.startDate) e.endDate = 'تاريخ النهاية يجب أن يكون بعد البداية';
     if (!form.annualValue || isNaN(Number(form.annualValue)) || Number(form.annualValue) <= 0) e.annualValue = 'القيمة السنوية مطلوبة';
     if (!form.installmentsCount || isNaN(Number(form.installmentsCount)) || Number(form.installmentsCount) < 1) e.installmentsCount = 'عدد الأقساط مطلوب';
-    const dep = DepositService.fromForm(form.deposit, form.depositReceived === 'yes');
-    if (!dep.ok) e.deposit = dep.error;
+    if (!transferring) {
+      const dep = DepositService.fromForm(form.deposit, form.depositReceived === 'yes');
+      if (!dep.ok) e.deposit = dep.error;
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
   const handleSave = async () => {
     if (!validate()) return;
+    const newId = `c${Date.now()}`;
+    const transfer = transferring && prevDepositContract
+      ? DepositService.transfer(prevDepositContract, newId, form.startDate)
+      : null;
     const contract: Contract = {
-      id:               `c${Date.now()}`,
+      id:               newId,
       contractNumber:   `CNT-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
       unitId:           form.unitId,
       tenantId:         form.tenantId,
@@ -69,7 +81,9 @@ export default function AddContractScreen() {
       status:           'active',
       currency:         effectiveCurrency,
       notes:            form.notes.trim() || undefined,
-      deposit:          (() => { const r = DepositService.fromForm(form.deposit, form.depositReceived === 'yes'); return r.ok && r.value ? cleanDeposit(r.value) : undefined; })(),
+      deposit:          transfer?.ok
+        ? cleanDeposit(transfer.value.newDeposit) ?? undefined
+        : (() => { const r = DepositService.fromForm(form.deposit, form.depositReceived === 'yes'); return r.ok && r.value ? cleanDeposit(r.value) : undefined; })(),
       createdAt:        new Date().toISOString().split('T')[0],
     };
     // لا يُغلق النموذج إلا بعد تأكيد الحفظ: المعاملة قد ترفض وحدةً صارت مؤجَّرة
@@ -77,7 +91,13 @@ export default function AddContractScreen() {
     setSaving(true);
     const res = await addContract(contract);
     setSaving(false);
-    if (res.ok) { router.back(); return; }
+    if (res.ok) {
+      // العقد الجديد انحفظ ⇒ نقفل تأمين القديم كمنقول
+      if (transfer?.ok && prevDepositContract) {
+        await updateContract(prevDepositContract.id, { deposit: cleanDeposit(transfer.value.oldDeposit) } as any);
+      }
+      router.back(); return;
+    }
     setSaveError(res.error ?? 'تعذّر حفظ العقد.');
   };
 
@@ -143,7 +163,23 @@ export default function AddContractScreen() {
             error={errors.annualValue}
           />
           <FormSelect label="عدد الأقساط" value={form.installmentsCount} options={installmentOptions} onSelect={set('installmentsCount')} required placeholder="اختر عدد الأقساط..." error={errors.installmentsCount} />
-          <FormInput
+          {prevDepositContract && (
+            <FormSelect
+              label="التأمين"
+              value={form.depositSource}
+              onSelect={set('depositSource')}
+              options={[
+                { label: `ينتقل من المستأجر السابق${prevTenantName ? ` (${prevTenantName})` : ''} — ${prevDepositContract.deposit!.amount.toLocaleString('en-US')} ${currencyMeta.symbol}`, value: 'transfer' },
+                { label: 'تأمين جديد يدفعه المستأجر الجديد', value: 'new' },
+              ]}
+            />
+          )}
+          {transferring && (
+            <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 20 }}>
+              المستأجر الجديد يدفع التأمين للسابق مباشرة، والمبلغ يبقى عندنا باسم الجديد. تأمين السابق ينقفل تلقائياً.
+            </Text>
+          )}
+          {!transferring && <FormInput
             label={`مبلغ التأمين (${currencyMeta.symbol}) — اختياري`}
             value={form.deposit}
             onChangeText={set('deposit')}
@@ -151,8 +187,8 @@ export default function AddContractScreen() {
             keyboardType="decimal-pad"
             icon="shield-checkmark-outline"
             error={errors.deposit}
-          />
-          {!!form.deposit.trim() && Number(form.deposit) > 0 && (
+          />}
+          {!transferring && !!form.deposit.trim() && Number(form.deposit) > 0 && (
             <FormSelect label="استلمت التأمين؟" value={form.depositReceived} onSelect={set('depositReceived')}
               options={[{ label: 'إيه، استلمته', value: 'yes' }, { label: 'لا، لسا', value: 'no' }]} />
           )}

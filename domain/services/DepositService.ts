@@ -6,7 +6,7 @@
  * وله حالة مستقلة على العقد:
  *   لم يُستلم ← محفوظ عندنا ← مُسترد (كامل أو بعد خصم)
  */
-export type DepositStatus = 'pending' | 'held' | 'returned';
+export type DepositStatus = 'pending' | 'held' | 'returned' | 'transferred';
 export type DepositMethod = 'cash' | 'cheque' | 'transfer';
 
 export interface Deposit {
@@ -19,12 +19,17 @@ export interface Deposit {
   deductedAmount?: number;
   deductionReason?: string;
   returnedDate?: string;
+  /** المستأجر الجديد دفع التأمين للقديم مباشرة ⇒ المبلغ يبقى عندنا وينتقل للعقد الجديد */
+  transferredToContractId?: string;
+  transferredFromContractId?: string;
+  transferredDate?: string;
 }
 
 export const DEPOSIT_STATUS: Record<DepositStatus, { label: string; hint: string; tone: 'warning' | 'info' | 'success' }> = {
   pending:  { label: 'لم يُستلم',      hint: 'المبلغ مكتوب في العقد وما استلمناه للحين', tone: 'warning' },
   held:     { label: 'محفوظ عندنا',    hint: 'يرجع للمستأجر عند الخروج ناقص أي خصم',    tone: 'info' },
   returned: { label: 'تمت التسوية',    hint: 'رجع للمستأجر وانقفل',                     tone: 'success' },
+  transferred: { label: 'انتقل للمستأجر الجديد', hint: 'المستأجر الجديد دفعه للقديم، والمبلغ باقي عندنا باسم الجديد', tone: 'success' },
 };
 
 export const DEPOSIT_METHOD_LABEL: Record<DepositMethod, string> = { cash: 'نقداً', cheque: 'شيك', transfer: 'تحويل' };
@@ -35,16 +40,17 @@ export const DepositService = {
   /** من نموذج العقد: مبلغ + هل استلمناه. صفر أو فاضي = بدون تأمين */
   fromForm(amountText: string, received: boolean, existing?: Deposit, today = new Date().toISOString().slice(0, 10)): Result<Deposit | null> {
     const t = amountText.trim();
+    const closed = existing?.status === 'returned' || existing?.status === 'transferred';
     if (!t) {
-      if (existing?.status === 'returned') return { ok: false, error: 'التأمين انسوّى، ما يصير تشيله.' };
+      if (closed) return { ok: false, error: 'التأمين انسوّى، ما يصير تشيله.' };
       return { ok: true, value: null };
     }
     const amount = Number(t);
     if (!Number.isFinite(amount) || amount < 0) return { ok: false, error: 'مبلغ التأمين لازم يكون رقم.' };
     if (amount === 0) return { ok: true, value: null };
-    if (existing?.status === 'returned') {
-      if (amount !== existing.amount) return { ok: false, error: 'التأمين انسوّى، ما يتعدّل مبلغه.' };
-      return { ok: true, value: existing };
+    if (closed) {
+      if (amount !== existing!.amount) return { ok: false, error: 'التأمين انسوّى، ما يتعدّل مبلغه.' };
+      return { ok: true, value: existing! };
     }
     const status: DepositStatus = received ? 'held' : 'pending';
     return {
@@ -77,6 +83,26 @@ export const DepositService = {
     return {
       ok: true,
       value: { ...d, status: 'returned', returnedAmount: r, deductedAmount: deducted, deductionReason: deducted > 0 ? input.reason!.trim() : undefined, returnedDate: input.date },
+    };
+  },
+
+  /** آخر عقد على الوحدة تأمينه لسا عندنا — مرشّح ينتقل للمستأجر الجديد */
+  transferableFrom<T extends { id: string; unitId: string; startDate: string; deposit?: Deposit | null }>(contracts: T[], unitId: string): T | undefined {
+    return contracts
+      .filter(c => c.unitId === unitId && c.deposit?.status === 'held')
+      .sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''))[0];
+  },
+
+  /** نقل التأمين: القديم ينقفل كمنقول، والجديد يبدأ محفوظ بنفس المبلغ */
+  transfer(old: { id: string; deposit?: Deposit | null }, newContractId: string, date: string): Result<{ oldDeposit: Deposit; newDeposit: Deposit }> {
+    const d = old.deposit;
+    if (!d || d.status !== 'held') return { ok: false, error: 'تأمين المستأجر السابق مو محفوظ عندنا.' };
+    return {
+      ok: true,
+      value: {
+        oldDeposit: { ...d, status: 'transferred', transferredToContractId: newContractId, transferredDate: date },
+        newDeposit: { amount: d.amount, status: 'held', receivedDate: date, transferredFromContractId: old.id },
+      },
     };
   },
 

@@ -158,7 +158,7 @@ export default function EditContractScreen() {
         <FormSelect label="حالة العقد" value={form.status} options={statusOptions} onSelect={set('status')} required />
         <FormInput label={`مبلغ التأمين (${getCurrency(form.currency).symbol}) — اختياري`} value={form.deposit} onChangeText={set('deposit')}
           keyboardType="decimal-pad" icon="shield-checkmark-outline" error={errors.deposit} placeholder="يرجع للمستأجر عند الخروج" />
-        {!!form.deposit.trim() && Number(form.deposit) > 0 && contract.deposit?.status !== 'returned' && (
+        {!!form.deposit.trim() && Number(form.deposit) > 0 && contract.deposit?.status !== 'returned' && contract.deposit?.status !== 'transferred' && (
           <FormSelect label="استلمت التأمين؟" value={form.depositReceived} onSelect={set('depositReceived')}
             options={[{ label: 'إيه، استلمته', value: 'yes' }, { label: 'لا، لسا', value: 'no' }]} />
         )}

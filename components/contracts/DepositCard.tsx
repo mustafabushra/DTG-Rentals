@@ -10,6 +10,7 @@ import { FormDatePicker } from '../forms/FormDatePicker';
 import { CurrencyText } from '../ui/CurrencyText';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { formatDate } from '../../data/mockData';
+import { router } from 'expo-router';
 import {
   DepositService, DEPOSIT_STATUS, DEPOSIT_METHOD_LABEL, cleanDeposit,
   type Deposit, type DepositMethod,
@@ -112,7 +113,19 @@ export function DepositCard({ contract, canWrite, onSave }: Props) {
           <CurrencyText amount={d.amount} currency={contract.currency} size={24} color={colors.text} />
           <Text style={{ color: colors.textMuted, fontSize: 13 }}>{DEPOSIT_STATUS[d.status].hint}</Text>
 
-          {d.receivedDate && (
+          {d.transferredFromContractId && (
+            <TouchableOpacity onPress={() => router.push(`/contract/${d.transferredFromContractId}` as any)}>
+              <Text style={[styles.line, { color: colors.secondary }]}>منقول من المستأجر السابق ← عرض عقده</Text>
+            </TouchableOpacity>
+          )}
+          {d.status === 'transferred' && d.transferredToContractId && (
+            <TouchableOpacity onPress={() => router.push(`/contract/${d.transferredToContractId}` as any)}>
+              <Text style={[styles.line, { color: colors.secondary }]}>
+                انتقل للمستأجر الجديد{d.transferredDate ? ` بتاريخ ${formatDate(d.transferredDate)}` : ''} ← عرض عقده
+              </Text>
+            </TouchableOpacity>
+          )}
+          {d.receivedDate && !d.transferredFromContractId && (
             <Text style={[styles.line, { color: colors.textSecondary }]}>
               استُلم {formatDate(d.receivedDate)}{d.method ? ` · ${DEPOSIT_METHOD_LABEL[d.method]}` : ''}{d.chequeNumber ? ` رقم ${d.chequeNumber}` : ''}
             </Text>
@@ -136,7 +149,7 @@ export function DepositCard({ contract, canWrite, onSave }: Props) {
           {needsSettle && (
             <View style={[styles.alert, { backgroundColor: colors.warningSubtle }]}>
               <Ionicons name="alert-circle-outline" size={16} color={colors.warning} />
-              <Text style={{ color: colors.text, fontSize: 13, flex: 1 }}>العقد انتهى والتأمين لسا عندنا. سجّل كم رجع للمستأجر.</Text>
+              <Text style={{ color: colors.text, fontSize: 13, flex: 1 }}>العقد انتهى والتأمين لسا عندنا. سجّل كم رجع للمستأجر، أو لو المستأجر الجديد دفعه له: أضف عقد الجديد واختر "ينتقل من المستأجر السابق".</Text>
             </View>
           )}
 

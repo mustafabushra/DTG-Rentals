@@ -43,3 +43,19 @@ describe('DepositService', () => {
       .toEqual({ AED: 5000, SAR: 5000 });
   });
 });
+
+describe('نقل التأمين للمستأجر الجديد', () => {
+  const old = { id: 'c1', unitId: 'u1', startDate: '2025-01-01', deposit: { ...held } };
+  it('يلقى آخر عقد على الوحدة تأمينه محفوظ', () => {
+    const list = [old, { id: 'c0', unitId: 'u1', startDate: '2024-01-01', deposit: { ...held } }, { id: 'c2', unitId: 'u2', startDate: '2026-01-01', deposit: { ...held } }];
+    expect(DepositService.transferableFrom(list, 'u1')?.id).toBe('c1');
+    expect(DepositService.transferableFrom(list, 'u9')).toBeUndefined();
+  });
+  it('القديم ينقفل كمنقول والجديد يبدأ محفوظ بنفس المبلغ', () => {
+    const r = DepositService.transfer(old, 'c9', '2026-12-01');
+    expect(r.ok && r.value.oldDeposit).toMatchObject({ status: 'transferred', transferredToContractId: 'c9' });
+    expect(r.ok && r.value.newDeposit).toMatchObject({ amount: 5000, status: 'held', transferredFromContractId: 'c1' });
+    expect(DepositService.needsSettlement({ status: 'expired', endDate: '2020-01-01', deposit: r.ok ? r.value.oldDeposit : undefined })).toBe(false);
+    expect(DepositService.transfer({ id: 'x', deposit: { amount: 1, status: 'pending' } }, 'c9', 'd').ok).toBe(false);
+  });
+});
