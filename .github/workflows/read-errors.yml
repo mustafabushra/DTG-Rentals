@@ -14,3 +14,5 @@ jobs:
           echo "== managedUsers"; q managedUsers true | jq -c "$f | {id, name:.f.name, email:.f.email, role:.f.role, status:.f.status, ownerId:.f.ownerId}"
           echo "== invites"; q inviteCodes false | jq -c "$f | {id, name:.f.name, role:.f.role, status:.f.status, orgId:.f.orgId, usedBy:.f.usedBy}"
           echo "== auth"; curl -s -X POST -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://identitytoolkit.googleapis.com/v1/projects/dtg-rentals/accounts:query" -d '{"returnUserInfo":true,"limit":"50"}' | jq -c '.userInfo[]? | {localId, email, lastLoginAt, createdAt, disabled}'
+          echo "== invites all"; q inviteCodes false | jq -c "$f | {id, name:.f.name, role:.f.role, status:.f.status, orgId:.f.orgId, usedBy:.f.usedBy, ownerId:.f.ownerId, createdAt:.f.createdAt}"
+          echo "== errors"; q errorLogs true | jq -c "$f | {at:.f.at, page:.f.page, msg:.f.message, user:.f.userName}" | tail -15
