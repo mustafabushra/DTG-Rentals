@@ -10,5 +10,5 @@ jobs:
           AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
           curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
             "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" \
-            -d '{"structuredQuery":{"from":[{"collectionId":"errorLogs","allDescendants":true}],"limit":40}}' \
+            -d '{"structuredQuery":{"from":[{"collectionId":"errorLogs","allDescendants":true}],"limit":200}}' \
             | jq -c '.[].document | {name: (.name|split("/")|.[-1]), f: (.fields|with_entries(.value=(.value|to_entries[0].value)))}' | cut -c1-1500
