@@ -140,7 +140,9 @@ export default function Root({ children }: PropsWithChildren) {
              فيرتفع الشريط السفلي ويبان فراغ تحته. position:fixed + inset:0 = الشاشة كلها بالضبط */
           #root, [data-reactroot] {
             position: fixed;
-            top: 0; right: 0; bottom: 0; left: 0;
+            top: 0; right: 0; left: 0;
+            /* --app-h: ارتفاع الشاشة الحقيقي (يحسبه السكربت تحت للآيفون من الشاشة الرئيسية) */
+            height: var(--app-h, 100%);
             display: flex;
             flex-direction: column;
             padding: 0;
@@ -164,6 +166,26 @@ export default function Root({ children }: PropsWithChildren) {
             var h=location.hostname, dbg=false; try{dbg=localStorage.getItem('dtg_debug')==='1'}catch(e){}
             if(h!=='localhost'&&h!=='127.0.0.1'&&!dbg){var n=function(){};console.log=n;console.info=n;console.debug=n;console.trace=n;}
           }catch(e){}})();
+        `}} />
+
+        {/* ── ارتفاع الشاشة الحقيقي: الآيفون من الشاشة الرئيسية يعطي ارتفاع أقصر بشريط الساعة ── */}
+        <script dangerouslySetInnerHTML={{ __html: `
+          (function(){
+            var standalone = window.navigator.standalone === true ||
+              (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+            function fit(){
+              var h = window.innerHeight;
+              if (standalone && /iPhone|iPad|iPod/.test(navigator.userAgent) && screen && screen.height) {
+                var portrait = window.innerHeight >= window.innerWidth;
+                var full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+                if (full > h) h = full;
+              }
+              document.documentElement.style.setProperty('--app-h', h + 'px');
+            }
+            fit();
+            window.addEventListener('resize', fit);
+            window.addEventListener('orientationchange', function(){ setTimeout(fit, 300); });
+          })();
         `}} />
 
         {/* ── Service Worker registration ── */}
