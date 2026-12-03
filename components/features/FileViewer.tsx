@@ -23,6 +23,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Attachment } from '../../domain/models';
 import { loadChunks } from '../../lib/fileChunks';
 import { getActiveOrgId } from '../../lib/firestoreService';
+import { PdfPages } from './PdfPages';
 
 /** على الويب: نحوّل data: لرابط blob — المتصفحات تمنع فتح data: مباشرة وتتعثر بالملفات الكبيرة */
 function toObjectUrl(uri: string): string {
@@ -240,8 +241,13 @@ export function FileViewer({ attachment: rawAttachment, onClose }: Props) {
               </ScrollView>
             )}
 
-            {/* PDF / نص — معاينة داخلية على الويب عبر iframe */}
-            {canInlineFrame && !error && !!attachment.uri && (
+            {/* PDF على الويب: نرسم الصفحات بنفسنا (عارض المتصفح يطلع أبيض في الآيفون) */}
+            {isWeb && isPdf && !error && !!attachment.uri && !loadingFile && (
+              <PdfPages uri={attachment.uri} onError={() => setError(true)} />
+            )}
+
+            {/* نص — معاينة داخلية على الويب عبر iframe */}
+            {canInlineFrame && !isPdf && !error && !!attachment.uri && (
               <View style={{ flex: 1, backgroundColor: '#fff' }}>
                 {React.createElement('iframe', {
                   src: attachment.uri,
