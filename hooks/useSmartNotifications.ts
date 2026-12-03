@@ -134,7 +134,7 @@ export function useSmartNotifications() {
           return;
         }
         const d = daysFromNow(c.date);
-        if (d > 3) return;
+        if (d > 2) return;
         list.push({ id: `chq_dep_${p.id}`, type: 'payment', urgency: d < 0 ? 'critical' : 'warning',
           title: d < 0 ? 'شيك فات موعد إيداعه' : d === 0 ? 'شيك يتودع اليوم' : `شيك يتودع بعد ${d} أيام`,
           body: `شيك ${c.number}${c.bank ? ` (${c.bank})` : ''} — ${(p.amount ?? 0).toLocaleString('en-US')}`, date: c.date,

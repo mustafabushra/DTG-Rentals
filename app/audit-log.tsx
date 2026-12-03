@@ -22,7 +22,9 @@ const actionConfig: Record<AuditAction, { label: string; color: string; bg: stri
 
 export default function AuditLogScreen() {
   const { colors } = useAppTheme();
-  const { auditLogs, dataLoading, secondaryLoading } = useApp();
+  const { auditLogs, dataLoading, secondaryLoading, loadAllAuditLogs } = useApp();
+  // عند فتح التطبيق ينحمّل الأحدث بس — هنا نجيب السجل كامل
+  React.useEffect(() => { loadAllAuditLogs().catch(() => {}); }, []);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [expanded, setExpanded] = useState<string | null>(null);

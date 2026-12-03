@@ -28,7 +28,9 @@ import { restoreExtras } from '../lib/backupBuilder';
 import { reportError, setErrorContext } from '../lib/errorReporter';
 import { canWriteRole } from '../utils/roleUtils';
 import { ownerOfEntity, planStamps } from '../domain/services/OwnerStamps';
-import { saveChunks, deleteChunks, CHUNK_CHARS, MAX_FILE_CHARS } from '../lib/fileChunks';
+import { saveChunks, deleteChunks, MAX_FILE_CHARS } from '../lib/fileChunks';
+import { makeThumb } from '../lib/imageThumb';
+import { orderBy, limit } from 'firebase/firestore';
 import { uploadFile, attachmentStoragePath, uploadPhoto, photoStoragePath, deleteFile } from '../lib/storageService';
 
 export interface PropertyPhoto {
@@ -43,6 +45,8 @@ export interface PropertyPhoto {
 export type ThemeMode = 'light' | 'dark' | 'system';
 export interface NotificationPrefs { contracts: boolean; payments: boolean; documents: boolean; maintenance: boolean; }
 const RECEIPT_PREFIX = 'RCP';
+/** سجل الإجراءات يكبر بلا حد: نحمّل الأحدث بس عند فتح التطبيق، والباقي من صفحة السجل */
+const AUDIT_INITIAL = 300;
 
 interface AppState {
   owners: Owner[];
@@ -54,6 +58,8 @@ interface AppState {
   maintenance: Maintenance[];
   bookings: Booking[];
   auditLogs: AuditLog[];
+  /** يجيب سجل الإجراءات كامل (صفحة السجل) — عند الفتح ينحمّل الأحدث بس */
+  loadAllAuditLogs: () => Promise<number>;
   calendarEvents: CalendarEvent[];
   attachments: Attachment[];
   cities: City[];
@@ -131,6 +137,8 @@ interface AppContextType extends AppState {
   deleteCalendarEvent: (id: string) => void;
   addAttachment: (data: { entityType: string; entityId: string; name: string; uri: string; mimeType: string; size?: number; category: FileCategory; expiryDate?: string; notes?: string; uploadedBy?: string }) => Promise<Attachment>;
   deleteAttachment: (id: string) => void;
+  /** تعديل بيانات المستند (التصنيف، تاريخ الانتهاء، الملاحظات، الاسم) */
+  updateAttachment: (id: string, data: { name?: string; category?: FileCategory; expiryDate?: string | null; notes?: string }) => void;
   addPropertyPhoto: (propertyId: string, uri: string) => Promise<void>;
   removePropertyPhoto: (propertyId: string, photoId: string) => void;
   setPropertyMainPhoto: (propertyId: string, photoId: string) => void;
@@ -604,7 +612,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             fetchCol('payments'),
             fetchCol('maintenance'),
             fetchCol('bookings'),
-            scopeOwnerId ? Promise.resolve([] as any[]) : getAll(resolvedOrgId, 'auditLogs'),
+            scopeOwnerId ? Promise.resolve([] as any[]) : getWhere(resolvedOrgId, 'auditLogs', [orderBy('timestamp', 'desc'), limit(AUDIT_INITIAL)]).catch(() => getAll(resolvedOrgId, 'auditLogs')),
             fetchStamped('calendarEvents'),
             fetchStamped('attachments'),
             fetchStamped('photos'),
@@ -824,7 +832,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await updateOne(org, 'attachments', a.id, { ownerId: a.ownerId, ...(a.chunks ? { chunksOwnerId: a.ownerId } : {}) })
           .catch(e => reportError(e, 'ختم المرفق'));
       }
-      for (const ph of plan.photos) await updateOne(org, 'photos', ph.id, { ownerId: ph.ownerId }).catch(() => {});
+      for (const ph of plan.photos) {
+        if (ph.chunks) {
+          await Promise.all(Array.from({ length: ph.chunks }, (_, i) =>
+            updateOne(org, 'fileChunks', `${ph.id}_${i}`, { ownerId: ph.ownerId }).catch(() => {})));
+        }
+        await updateOne(org, 'photos', ph.id, { ownerId: ph.ownerId, ...(ph.chunks ? { chunksOwnerId: ph.ownerId } : {}) }).catch(() => {});
+      }
       const tMap = new Map(plan.tenants.map(t => [t.id, t.ownerIds]));
       const aMap = new Map(plan.attachments.map(a => [a.id, a]));
       if (tMap.size) setTenants(prev => prev.map(t => tMap.has(t.id) ? { ...t, ownerIds: tMap.get(t.id) } as any : t));
@@ -833,6 +847,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(stampTimer.current);
   }, [userId, isOwner, previewing, currentUser.role, dataLoading, secondaryLoading, units, properties, contracts, tenants.length, attachments.length]);
 
+
+  // ─── تخفيف التحميل: الملفات القديمة كانت محفوظة داخل السجل نفسه ────────────
+  // (المرفقات ~4.7MB والصور ~5MB تنحمّل كلها عند فتح التطبيق). ننقل المحتوى لأجزاء منفصلة
+  // تنحمّل عند الفتح بس، ونخلي للصور نسخة مصغّرة. مرة وحدة، عند المدير/الموظف، بالتسلسل.
+  const lightenRan = useRef(false);
+  useEffect(() => {
+    if (lightenRan.current || !userId || isOwner || previewing || !canWriteRole(currentUser.role) || dataLoading || secondaryLoading) return;
+    const heavyAtt = attachments.filter(a => !a.chunks && typeof a.uri === 'string' && a.uri.startsWith('data:'));
+    const allPhotos = [...Object.values(propertyPhotos).flat(), ...Object.values(unitPhotos).flat()] as any[];
+    const heavyPh = allPhotos.filter(p => !p.fullChunks && typeof p.uri === 'string' && p.uri.startsWith('data:image') && p.uri.length > 80_000);
+    if (!heavyAtt.length && !heavyPh.length) return;
+    const t = setTimeout(async () => {
+      if (lightenRan.current) return;
+      lightenRan.current = true;
+      const org = getActiveOrgId();
+      for (const a of heavyAtt as any[]) {
+        try {
+          const chunks = await saveChunks(org, a.id, a.uri, a.ownerContext, a.ownerId);
+          await updateOne(org, 'attachments', a.id, { uri: '', chunks, ...(a.ownerId ? { chunksOwnerId: a.ownerId } : {}) });
+          setAttachments(prev => prev.map(x => x.id === a.id ? { ...x, uri: '', chunks, ...(a.ownerId ? { chunksOwnerId: a.ownerId } : {}) } as any : x));
+        } catch (e) { reportError(e, 'تخفيف المرفقات'); }
+      }
+      const patchPhoto = (id: string, patch: any) => {
+        const upd = (prev: Record<string, PropertyPhoto[]>) => {
+          let hit = false;
+          const next: Record<string, PropertyPhoto[]> = {};
+          for (const [k, list] of Object.entries(prev)) next[k] = list.map(p => p.id === id ? (hit = true, { ...p, ...patch }) : p);
+          return hit ? next : prev;
+        };
+        setPropertyPhotos(upd); setUnitPhotos(upd);
+      };
+      for (const p of heavyPh) {
+        try {
+          const thumb = await makeThumb(p.uri);
+          if (thumb === p.uri) continue;
+          const fullChunks = await saveChunks(org, p.id, p.uri, undefined, p.ownerId);
+          await updateOne(org, 'photos', p.id, { uri: thumb, fullChunks });
+          patchPhoto(p.id, { uri: thumb, fullChunks });
+        } catch (e) { reportError(e, 'تخفيف الصور'); }
+      }
+      console.log('[LIGHTEN] done', heavyAtt.length, heavyPh.length);
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [userId, isOwner, previewing, currentUser.role, dataLoading, secondaryLoading, attachments.length, propertyPhotos, unitPhotos]);
 
   // كل مسارات الفشل هنا كانت صامتة: الحالة المحلية تتغيّر والمستخدم يظن أن الحفظ تم،
   // بينما لم تصل الكتابة إلى قاعدة البيانات (فتعود البيانات القديمة عند إعادة التحميل).
@@ -972,6 +1030,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const visibleOwners = useMemo(() =>
     applyOwnerFilter ? owners.filter(o => o.id === effectiveOwnerId) : owners,
   [applyOwnerFilter, owners, effectiveOwnerId]);
+
+  const loadAllAuditLogs = useCallback(async () => {
+    const all = await getAll(getActiveOrgId(), 'auditLogs') as AuditLog[];
+    setAuditLogs(all.sort((a, b) => (b.timestamp ?? '').localeCompare(a.timestamp ?? '')));
+    return all.length;
+  }, []);
 
   const visibleAuditLogs = useMemo(() =>
     applyOwnerFilter ? [] as AuditLog[] : auditLogs,
@@ -2445,9 +2509,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setOne(getActiveOrgId(), 'photos', photo.id, photo).catch(console.error);
   }, [userId]);
 
-  const _deletePhotoDoc = useCallback((photoId: string, storagePath?: string) => {
+  const _deletePhotoDoc = useCallback((photoId: string, storagePath?: string, fullChunks?: number) => {
     if (!userId) return;
     if (storagePath) deleteFile(storagePath).catch(console.error);
+    if (fullChunks) deleteChunks(getActiveOrgId(), photoId, fullChunks).catch(() => {});
     deleteOne(getActiveOrgId(), 'photos', photoId).catch(console.error);
   }, [userId]);
 
@@ -2467,11 +2532,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     // This converts the image to a permanent, compressed Base64 string (~50-150KB)
     // This string is saved directly in Firestore and NEVER expires.
-    const uri = await toPersistentUri(rawUri);
+    const full = await toPersistentUri(rawUri);
 
     const photoOwner = (isOwner && currentUser.ownerId) || ownerOfEntity({ units, properties, contracts, payments, maintenance } as any, entityType, entityId);
+    // المصغّرة للبطاقات والقوائم، والكاملة على أجزاء تنحمّل لما تفتح الصورة
+    const uri = await makeThumb(full);
+    let fullChunks = 0;
+    if (uri !== full) {
+      fullChunks = await saveChunks(getActiveOrgId(), photoId, full, isOwner ? currentUser.ownerId : undefined, photoOwner || undefined).catch(() => 0);
+    }
     const photo: PropertyPhoto & { entityType: string; entityId: string } = {
-      id: photoId, uri, isMain: false,
+      id: photoId, uri: fullChunks ? uri : full, isMain: false,
+      ...(fullChunks ? { fullChunks } : {}),
       uploadedAt: new Date().toISOString().split('T')[0],
       entityType, entityId,
       ...(photoOwner ? { ownerId: photoOwner } : {}),
@@ -2505,7 +2577,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         filtered[0] = { ...filtered[0], isMain: true };
         updateOne(getActiveOrgId(), 'photos', filtered[0].id, { isMain: true }).catch(console.error);
       }
-      _deletePhotoDoc(photoId, photo?.storagePath);
+      _deletePhotoDoc(photoId, photo?.storagePath, (photo as any)?.fullChunks);
       return { ...prev, [propertyId]: filtered };
     });
   }, [_deletePhotoDoc]);
@@ -2532,7 +2604,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         filtered[0] = { ...filtered[0], isMain: true };
         updateOne(getActiveOrgId(), 'photos', filtered[0].id, { isMain: true }).catch(console.error);
       }
-      _deletePhotoDoc(photoId, photo?.storagePath);
+      _deletePhotoDoc(photoId, photo?.storagePath, (photo as any)?.fullChunks);
       return { ...prev, [unitId]: filtered };
     });
   }, [_deletePhotoDoc]);
@@ -2578,8 +2650,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...(ownerCtx ? { ownerContext: ownerCtx } : {}),
     });
     let att: Attachment = stampOwner ? ({ ...base, ownerId: stampOwner } as any) : base;
-    // ملف كبير ⇒ أجزاء منفصلة، والسجل نفسه يبقى خفيف
-    if (uri.length > CHUNK_CHARS) {
+    // محتوى الملف دائماً على أجزاء منفصلة: قائمة المرفقات تبقى خفيفة، والملف ينحمّل لما تفتحه بس
+    {
       const chunks = await saveChunks(org, base.id, uri, ownerCtx, stampOwner);
       att = { ...att, uri: '', chunks, ...(stampOwner ? { chunksOwnerId: stampOwner } : {}) } as any;
     }
@@ -2592,6 +2664,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       `رفع وثيقة "${att.name}" على ${data.entityType} — ${currentUser.name}`);
     return att;
   }, [userId, currentUser.name, currentUser.ownerId, isOwner, units, properties, contracts, payments, maintenance]);
+
+  const updateAttachment = useCallback((id: string, data: { name?: string; category?: FileCategory; expiryDate?: string | null; notes?: string }) => {
+    noteLocalWrite('attachments', id);
+    setAttachments(prev => FileService.syncExpiryStatuses(prev.map(a => a.id === id ? { ...a, ...data, expiryDate: data.expiryDate === null ? undefined : (data.expiryDate ?? a.expiryDate) } as Attachment : a)));
+    fs('attachments', id, { ...data, ...(data.expiryDate === null ? { expiryDate: '' } : {}) }, 'update');
+    const a = attachments.find(x => x.id === id);
+    addAuditEntry('edit', 'وثيقة', a?.name ?? id, `تعديل بيانات الوثيقة${data.expiryDate ? ` — تنتهي ${data.expiryDate}` : ''}`);
+  }, [fs, attachments]);
 
   const deleteAttachment = useCallback((id: string) => {
     // ✅ FIX: Also delete the file from Firebase Storage
@@ -2911,7 +2991,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       applySnapshot('bookings',    bookingsData as Booking[],        setBookings,    fetchStartedAt);
 
       const [auditData, calendarData, attachmentsData] = await Promise.all([
-        sOwner ? Promise.resolve([] as any[]) : getAll(org, 'auditLogs'),
+        sOwner ? Promise.resolve([] as any[]) : getWhere(org, 'auditLogs', [orderBy('timestamp', 'desc'), limit(AUDIT_INITIAL)]).catch(() => getAll(org, 'auditLogs')),
         fStamped('calendarEvents'),
         fStamped('attachments'),
       ]);
@@ -2974,6 +3054,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       maintenance: visibleMaintenance,
       bookings:    visibleBookings,
       auditLogs:   visibleAuditLogs,
+      loadAllAuditLogs,
       calendarEvents, attachments: visibleAttachments, isAuthenticated, dataLoading, secondaryLoading,
       currentUser, kpis,
       canWrite, canDelete, isAdmin, isOwner, resolvedScheme, externalOwnedUnits, financialUnitIds,
@@ -2993,7 +3074,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addMaintenance, updateMaintenance, deleteMaintenance,
       addBooking, updateBooking, cancelBooking, deleteBooking,
       cancelContract, closeEndedContract, addCalendarEvent, deleteCalendarEvent,
-      addAttachment, deleteAttachment,
+      addAttachment, deleteAttachment, updateAttachment,
       login, logout, updateProfile, importBackup, refreshData,
       cities, cityStats,
       addCity, updateCity, deleteCity,

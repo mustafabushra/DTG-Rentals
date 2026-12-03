@@ -44,9 +44,12 @@ export interface ChequeRow {
   cheque: Cheque;
   /** أيام لتاريخ الشيك (سالب = فات) */
   daysToDate: number;
-  /** جاهز للإيداع: في الخزنة وتاريخه جا أو باقي عليه ≤ 3 أيام */
+  /** جاهز للإيداع: في الخزنة وتاريخه جا أو باقي عليه يومين أو أقل */
   depositDue: boolean;
 }
+
+/** نذكّرك بإيداع الشيك قبل تاريخه بيومين */
+export const DEPOSIT_REMIND_DAYS = 2;
 
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000);
@@ -80,7 +83,7 @@ export const ChequeService = {
         installmentNumber: pay.installmentNumber,
         cheque: pay.cheque,
         daysToDate: days,
-        depositDue: pay.cheque.status === 'held' && days <= 3,
+        depositDue: pay.cheque.status === 'held' && days <= DEPOSIT_REMIND_DAYS,
       });
     }
     // الأهم أولاً: المرتد، ثم الجاهز للإيداع، ثم البقية بتاريخ الشيك

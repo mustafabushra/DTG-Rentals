@@ -17,6 +17,7 @@ import { CurrencyText } from '../../components/ui/CurrencyText';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { BookingService } from '../../domain/services/BookingService';
 import { OwnershipCard } from '../../components/units/OwnershipCard';
+import { UnitHistoryCard } from '../../components/units/UnitHistoryCard';
 
 export default function UnitDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -166,6 +167,9 @@ export default function UnitDetailScreen() {
             )}
           </View>
         )}
+
+        {/* تاريخ الوحدة: المستأجرين السابقين والفراغ بينهم */}
+        {!isNightly && <UnitHistoryCard unitId={id!} contracts={contracts} tenants={tenants} currency={effectiveCurrency} />}
 
         {/* Bookings (Holiday Home) */}
         {isNightly && (

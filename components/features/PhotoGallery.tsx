@@ -21,6 +21,22 @@ import {
   lightColors, darkColors, spacing, fontSize, fontWeight, radius,
 } from '../../constants/DesignTokens';
 import { useAppTheme } from '../../hooks/useAppTheme';
+import { loadChunks } from '../../lib/fileChunks';
+import { getActiveOrgId } from '../../lib/firestoreService';
+
+/** المصغّرة تظهر فوراً، والصورة الكاملة (المحفوظة على أجزاء) تنحمّل وتحل محلها */
+function FullPhoto({ photo, style, resizeMode }: { photo: any; style: any; resizeMode: 'cover' | 'contain' }) {
+  const [src, setSrc] = React.useState<string>(photo.uri);
+  React.useEffect(() => {
+    setSrc(photo.uri);
+    if (!photo.fullChunks) return;
+    let alive = true;
+    loadChunks(getActiveOrgId(), photo.id, photo.fullChunks).then(u => { if (alive) setSrc(u); }).catch(() => {});
+    return () => { alive = false; };
+  }, [photo.id, photo.uri, photo.fullChunks]);
+  return <Image source={{ uri: src }} style={style} resizeMode={resizeMode} />;
+}
+
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const GALLERY_H  = 240;
@@ -194,7 +210,7 @@ export function PhotoGallery({
       onLongPress={() => editable && setShowActions(item.id)}
       style={{ width: SCREEN_W }}
     >
-      <Image source={{ uri: item.uri }} style={styles.slideImage} resizeMode="cover" />
+      <FullPhoto photo={item} style={styles.slideImage} resizeMode="cover" />
       {/* Main badge */}
       {item.isMain && (
         <View style={[styles.mainBadge, { backgroundColor: colors.primary }]}>
@@ -394,7 +410,7 @@ export function PhotoGallery({
             keyExtractor={p => p.id}
             renderItem={({ item }) => (
               <View style={styles.fsSlide}>
-                <Image source={{ uri: item.uri }} style={styles.fsImage} resizeMode="contain" />
+                <FullPhoto photo={item} style={styles.fsImage} resizeMode="contain" />
                 {item.caption ? (
                   <View style={styles.fsCaptionBox}>
                     <Text style={styles.fsCaptionText}>{item.caption}</Text>

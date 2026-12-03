@@ -7,9 +7,9 @@ import type { OwnerStatement, StatementLine } from '../../domain/services/OwnerS
 import { getCurrency } from '../../utils/currency';
 import { formatDate } from '../../data/mockData';
 
-const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const money = (n: number, c: string) => `${(Math.round(n * 100) / 100).toLocaleString('en-US')} ${esc(getCurrency(c).code === 'SAR' ? 'ر.س' : getCurrency(c).code)}`;
-function logo(): string { try { return Asset.fromModule(require('../../assets/images/sidebar-logo-dark.png')).uri ?? ''; } catch { return ''; } }
+export const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const money = (n: number, c: string) => `${(Math.round(n * 100) / 100).toLocaleString('en-US')} ${esc(getCurrency(c).code === 'SAR' ? 'ر.س' : getCurrency(c).code)}`;
+export function logo(): string { try { return Asset.fromModule(require('../../assets/images/sidebar-logo-dark.png')).uri ?? ''; } catch { return ''; } }
 
 function table(title: string, lines: StatementLine[], empty: string, tone = '#0F2A47') {
   if (!lines.length) return `<h3>${esc(title)}</h3><p class="empty">${esc(empty)}</p>`;
@@ -18,13 +18,7 @@ function table(title: string, lines: StatementLine[], empty: string, tone = '#0F
   </tbody></table>`;
 }
 
-export function buildStatementHTML(s: OwnerStatement, meta: { ownerName: string; periodLabel: string; from?: string; to?: string }) {
-  const range = meta.from && meta.to ? `${formatDate(meta.from)} — ${formatDate(meta.to)}` : 'كل الفترات';
-  const lg = logo();
-  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>كشف حساب ${esc(meta.ownerName)} — ${esc(meta.periodLabel)}</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"/>
-<style>
+export const STATEMENT_CSS = `
 @page{size:A4;margin:14mm}*{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#161616;background:#F3F4F6;padding:20px;direction:rtl}
 .page{max-width:210mm;margin:0 auto;background:#fff;border:1px solid #E5E7EB;border-radius:14px;overflow:hidden}
@@ -45,7 +39,16 @@ td{padding:8px;border-bottom:1px solid #F3F4F6}.n{text-align:left;direction:ltr;
 .actions{max-width:210mm;margin:0 auto 14px;display:flex;gap:8px}.actions button{font-family:inherit;font-size:14px;padding:10px 18px;border-radius:8px;border:1px solid #0F2A47;background:#0F2A47;color:#fff;cursor:pointer}
 .actions button.s{background:#fff;color:#0F2A47}
 @media print{body{background:#fff;padding:0}.page{border:none;border-radius:0}.actions{display:none}}
-</style></head><body>
+@media (max-width:560px){body{padding:8px}.head{padding:16px;flex-wrap:wrap}.head img{height:40px}.head h1{font-size:18px}.body{padding:14px}.sum{gap:6px}.box{padding:8px 10px}.box .v{font-size:14px}table{font-size:11px}th,td{padding:6px 4px}td{white-space:nowrap}td:nth-child(2){white-space:normal}.foot{padding:10px 14px;flex-direction:column;gap:4px}}
+`;
+
+export function buildStatementHTML(s: OwnerStatement, meta: { ownerName: string; periodLabel: string; from?: string; to?: string }) {
+  const range = meta.from && meta.to ? `${formatDate(meta.from)} — ${formatDate(meta.to)}` : 'كل الفترات';
+  const lg = logo();
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>كشف حساب ${esc(meta.ownerName)} — ${esc(meta.periodLabel)}</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>${STATEMENT_CSS}</style></head><body>
 <div class="actions"><button onclick="window.print()">طباعة / حفظ PDF</button><button class="s" onclick="window.close()">إغلاق</button></div>
 <div class="page"><div class="bar"></div>
 <div class="head"><div><h1>كشف حساب المالك</h1><div class="sub">${esc(meta.periodLabel)} · ${esc(range)}</div></div>
@@ -71,4 +74,35 @@ export function printStatement(html: string) {
   const win = window.open('', '_blank', 'width=980,height=760');
   if (!win) { window.alert('اسمح بالنوافذ المنبثقة لعرض الكشف.'); return; }
   win.document.open(); win.document.write(html); win.document.close();
+}
+
+/** التقرير الشهري للمالك: كشف الشهر + حالة الوحدات + المقارنة بالسنة الماضية */
+export function buildMonthlyReportHTML(
+  s: OwnerStatement,
+  extra: {
+    units: { place: string; occupied: boolean; tenantName?: string; vacantDays?: number | null; contractEnd?: string; nextDue?: { date: string; amount: number }; currency?: string }[];
+    yoy: { year: number; totals: { currency: string; thisYear: number; lastYear: number; changePct: number | null }[]; rows: { name: string; currency: string; thisYear: number; lastYear: number; changePct: number | null }[] };
+  },
+  meta: { ownerName: string; periodLabel: string; from?: string; to?: string },
+) {
+  const base = buildStatementHTML(s, meta).replace('<h1>كشف حساب المالك</h1>', '<h1>التقرير الشهري</h1>');
+  const chg = (p: number | null) => p == null ? '<span style="color:#6C737F">جديد</span>' : `<span style="color:${p >= 0 ? '#067647' : '#B42318'};font-weight:700">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}%</span>`;
+  const vacant = extra.units.filter(u => !u.occupied).length;
+  const unitsHtml = extra.units.length ? `<h3>حالة الوحدات — ${extra.units.length - vacant} مؤجرة، ${vacant} فاضية</h3>
+<table><thead><tr><th>الوحدة</th><th>الحالة</th><th>الدفعة الجاية</th></tr></thead><tbody>
+${extra.units.map(u => `<tr><td>${esc(u.place)}</td><td>${u.occupied
+    ? `${esc(u.tenantName ?? 'مؤجرة')}${u.contractEnd ? ` <span style="color:#6C737F">· لين ${esc(formatDate(u.contractEnd))}</span>` : ''}`
+    : `<span style="color:#B54708;font-weight:600">فاضية${u.vacantDays ? ` من ${u.vacantDays} يوم` : ''}</span>`}</td>
+<td class="n">${u.nextDue ? `${money(u.nextDue.amount, u.currency ?? 'SAR')} <span dir="rtl" style="color:#6C737F;font-weight:400;unicode-bidi:isolate;display:inline-block;margin-inline-start:6px">${esc(formatDate(u.nextDue.date))}</span>` : '—'}</td></tr>`).join('')}
+</tbody></table>` : '';
+  const yoyHtml = extra.yoy.totals.length ? `<h3>مقارنة بالسنة الماضية (من 1 يناير لليوم)</h3>
+<table><thead><tr><th>العقار</th><th class="n">${extra.yoy.year}</th><th class="n">${extra.yoy.year - 1}</th><th class="n">التغيّر</th></tr></thead><tbody>
+${extra.yoy.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${money(r.thisYear, r.currency)}</td><td class="n" style="color:#6C737F">${money(r.lastYear, r.currency)}</td><td class="n">${chg(r.changePct)}</td></tr>`).join('')}
+${extra.yoy.totals.map(t => `<tr style="background:#F9FAFB"><td><b>الإجمالي (${esc(t.currency)})</b></td><td class="n">${money(t.thisYear, t.currency)}</td><td class="n" style="color:#6C737F">${money(t.lastYear, t.currency)}</td><td class="n">${chg(t.changePct)}</td></tr>`).join('')}
+</tbody></table>` : '';
+  // بعد ملخص الأرقام مباشرة
+  const marker = '<h3>حسب العقار</h3>';
+  return base.includes(marker)
+    ? base.replace(marker, unitsHtml + yoyHtml + marker)
+    : base.replace('<div class="foot">', `<div class="body" style="padding-top:0">${unitsHtml}${yoyHtml}</div><div class="foot">`);
 }

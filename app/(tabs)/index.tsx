@@ -30,6 +30,7 @@ import { useRequests } from '../../context/RequestsProvider';
 import { useErrorLogs } from '../../hooks/useErrorLogs';
 import { AttentionList, type AttentionItem } from '../../components/dashboard/AttentionList';
 import { DepositService } from '../../domain/services/DepositService';
+import { ChequeService } from '../../domain/services/ChequeService';
 
 const ARABIC_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو',
                        'يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -549,6 +550,30 @@ export default function DashboardScreen() {
         route: '/renewals',
       });
     }
+    // الشيكات: المرتدة أولاً، ثم اللي جا موعد إيداعها (أو باقي عليه يومين)
+    const chqRows = ChequeService.buildRows({ payments, contracts, tenants, units, properties } as any, todayIso);
+    const bounced = chqRows.filter(r => r.cheque.status === 'bounced');
+    if (bounced.length) {
+      items.push({
+        key: 'chq-bounced', tone: 'danger', icon: 'close-circle-outline',
+        title: `${bounced.length} ${bounced.length === 1 ? 'شيك مرتد' : 'شيكات مرتدة'}`,
+        detail: `${bounced[0].tenantName} — تابع المستأجر`,
+        amount: bounced.reduce((s, r) => s + r.amount, 0),
+        route: '/cheques',
+      });
+    }
+    const toDeposit = chqRows.filter(r => r.depositDue);
+    if (toDeposit.length) {
+      const first = toDeposit[0];
+      const when = first.daysToDate < 0 ? `فات موعده من ${-first.daysToDate} يوم` : first.daysToDate === 0 ? 'موعده اليوم' : `بعد ${first.daysToDate} ${first.daysToDate === 1 ? 'يوم' : 'يومين'}`;
+      items.push({
+        key: 'chq-deposit', tone: toDeposit.some(r => r.daysToDate < 0) ? 'danger' : 'warning', icon: 'card-outline',
+        title: `${toDeposit.length} ${toDeposit.length === 1 ? 'شيك لازم يتودع' : 'شيكات لازم تتودع'}`,
+        detail: `${first.tenantName} — ${when}`,
+        amount: toDeposit.reduce((s, r) => s + r.amount, 0),
+        route: '/cheques',
+      });
+    }
     const depositDue = contracts.filter(c => DepositService.needsSettlement(c as any, todayIso));
     if (depositDue.length) {
       const c0 = depositDue[0];
@@ -604,7 +629,7 @@ export default function DashboardScreen() {
       });
     }
     return items;
-  }, [payments, contracts, pendingRequests, canApprove, recentErrors, systemSettings.lastBackupAt, duePaymentsData, expiringContracts, maintenance, vacantUnitsData, attachments]);
+  }, [payments, contracts, pendingRequests, canApprove, recentErrors, systemSettings.lastBackupAt, duePaymentsData, expiringContracts, maintenance, vacantUnitsData, attachments, tenants, units, properties]);
 
   if (dataLoading) {
     return (

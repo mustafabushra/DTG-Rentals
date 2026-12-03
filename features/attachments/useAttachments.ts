@@ -7,7 +7,7 @@ import { FileService }  from '../../domain/services/FileService';
 import type { FileCategory } from '../../domain/models';
 
 export function useAttachments(entityType: string, entityId: string) {
-  const { attachments: allAttachments, addAttachment, deleteAttachment, currentUser } = useApp();
+  const { attachments: allAttachments, addAttachment, deleteAttachment, updateAttachment, currentUser } = useApp();
 
   const attachments = useMemo(
     () => FileService.forEntity(allAttachments, entityType, entityId),
@@ -43,6 +43,7 @@ export function useAttachments(entityType: string, entityId: string) {
     attachments,
     add,
     remove,
+    update: updateAttachment,
     typeIcon:      FileService.typeIcon,
     formatSize:    FileService.formatSize,
     categoryLabel: FileService.categoryLabel,

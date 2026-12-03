@@ -50,7 +50,7 @@ const sameSet = (a: string[] = [], b: string[] = []) => a.length === b.length &&
 export function planStamps(src: StampSource & {
   tenants: { id: string; ownerIds?: string[] }[];
   attachments: { id: string; entityType: string; entityId: string; ownerId?: string; chunks?: number; chunksOwnerId?: string }[];
-  photos: { id: string; entityType: string; entityId: string; ownerId?: string }[];
+  photos: { id: string; entityType: string; entityId: string; ownerId?: string; fullChunks?: number; chunksOwnerId?: string }[];
 }) {
   const tenants: { id: string; ownerIds: string[] }[] = [];
   for (const t of src.tenants) {
@@ -62,10 +62,10 @@ export function planStamps(src: StampSource & {
     const want = ownerOfEntity(src, a.entityType, a.entityId);
     if (want && (a.ownerId !== want || (a.chunks && a.chunksOwnerId !== want))) attachments.push({ id: a.id, ownerId: want, chunks: a.chunks });
   }
-  const photos: { id: string; ownerId: string }[] = [];
+  const photos: { id: string; ownerId: string; chunks?: number }[] = [];
   for (const p of src.photos) {
     const want = ownerOfEntity(src, p.entityType, p.entityId);
-    if (want && p.ownerId !== want) photos.push({ id: p.id, ownerId: want });
+    if (want && (p.ownerId !== want || (p.fullChunks && p.chunksOwnerId !== want))) photos.push({ id: p.id, ownerId: want, chunks: p.fullChunks });
   }
   return { tenants, attachments, photos };
 }

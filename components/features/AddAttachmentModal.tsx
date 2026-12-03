@@ -295,7 +295,7 @@ export function AddAttachmentModal({
         <Text style={styles.fieldLabel}>التصنيف</Text>
       </View>
       <View style={styles.pillGrid}>
-        {(['contract', 'id', 'property', 'payment', 'maintenance', 'other'] as FileCategory[]).map(cat => (
+        {(['ejari', 'insurance', 'civil_defense', 'deed', 'contract', 'id', 'property', 'payment', 'maintenance', 'other'] as FileCategory[]).map(cat => (
           <TouchableOpacity
             key={cat}
             style={[styles.pill, formData.category === cat && styles.pillActive]}

@@ -9,7 +9,11 @@ import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-nati
 import { router, useLocalSearchParams } from 'expo-router';
 import { Linking } from 'react-native';
 import { buildOwnerStatement, statementMessage } from '../domain/services/OwnerStatementService';
-import { buildStatementHTML, printStatement } from '../components/finance/statementPrint';
+import { buildStatementHTML, buildMonthlyReportHTML, printStatement } from '../components/finance/statementPrint';
+import { buildOwnerStatement as buildStmt } from '../domain/services/OwnerStatementService';
+import { buildYoy, unitsStatus, lastMonthRange } from '../domain/services/OwnerReportService';
+import { YoyCard } from '../components/finance/YoyCard';
+import { UnitsStatusCard } from '../components/finance/UnitsStatusCard';
 import { CollectionService } from '../domain/services/CollectionService';
 import { getCurrency } from '../utils/currency';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -56,6 +60,20 @@ export default function OwnerStatementScreen() {
       : { propertyIds: (properties as any[]).map(p => p.id), from, to, today: new Date().toISOString().split('T')[0] },
   ), [payments, contracts, units, properties, tenants, expenses, from, to, ownedUnitIds, ownedPropIds, staffOwnerId]);
   const ownerName = owner?.name ?? currentUser?.name ?? 'المالك';
+  const todayIso = new Date().toISOString().split('T')[0];
+  const scope = useMemo(() => staffOwnerId
+    ? { unitIds: ownedUnitIds!, propertyIds: ownedPropIds! }
+    : { propertyIds: (properties as any[]).map(p => p.id) }, [staffOwnerId, ownedUnitIds, ownedPropIds, properties]);
+  const reportSrc = useMemo(() => ({ payments, contracts, units, properties, tenants, expenses } as any), [payments, contracts, units, properties, tenants, expenses]);
+  const yoy = useMemo(() => buildYoy(reportSrc, scope, todayIso), [reportSrc, scope, todayIso]);
+  const unitRows = useMemo(() => unitsStatus(reportSrc, scope, todayIso), [reportSrc, scope, todayIso]);
+  /** التقرير الشهري: الشهر اللي فات + حالة الوحدات + المقارنة بالسنة الماضية */
+  const openMonthly = () => {
+    const r = lastMonthRange(todayIso);
+    const st = buildStmt(reportSrc, { ...scope, from: r.from, to: r.to, today: todayIso });
+    const label = `تقرير ${new Date(r.from + 'T00:00:00').toLocaleDateString('ar-SA-u-ca-gregory', { month: 'long', year: 'numeric' })}`;
+    printStatement(buildMonthlyReportHTML(st, { units: unitRows, yoy }, { ownerName, periodLabel: label, from: r.from, to: r.to }));
+  };
   const openPdf = () => printStatement(buildStatementHTML(statement, { ownerName, periodLabel, from, to }));
   const sendWhatsApp = () => {
     const msg = statementMessage(ownerName, periodLabel, statement, (n, c) => `${n.toLocaleString('en-US')} ${getCurrency(c).code}`);
@@ -100,10 +118,14 @@ export default function OwnerStatementScreen() {
       <FilterBar options={PERIOD_OPTIONS} value={period} onChange={v => setPeriod(v as PeriodKey)} />
 
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TouchableOpacity onPress={openPdf} style={[styles.bigBtn, { backgroundColor: colors.primary }]}>
-            <Ionicons name="document-text-outline" size={18} color={colors.textInverse} />
-            <Text style={[styles.bigBtnText, { color: colors.textInverse }]}>الكشف PDF</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <TouchableOpacity onPress={openMonthly} style={[styles.bigBtn, { backgroundColor: colors.primary }]}>
+            <Ionicons name="calendar-outline" size={18} color={colors.textInverse} />
+            <Text style={[styles.bigBtnText, { color: colors.textInverse }]}>التقرير الشهري</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={openPdf} style={[styles.bigBtn, { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }]}>
+            <Ionicons name="document-text-outline" size={18} color={colors.text} />
+            <Text style={[styles.bigBtnText, { color: colors.text }]}>كشف الفترة</Text>
           </TouchableOpacity>
           {staffOwnerId && (
             <TouchableOpacity onPress={sendWhatsApp} style={[styles.bigBtn, { backgroundColor: '#25D36614', borderWidth: 1, borderColor: '#25D366' }]}>
@@ -162,6 +184,9 @@ export default function OwnerStatementScreen() {
           </View>
         )}
 
+        <UnitsStatusCard rows={unitRows} />
+        <YoyCard yoy={yoy} />
+
         {shares.length > 0 && (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.title, { color: colors.text }]}>حصتك حسب سند الملكية</Text>
@@ -203,6 +228,6 @@ const styles = StyleSheet.create({
   rowName: { fontSize: 14, fontWeight: '500', textAlign: 'right' },
   rowSub: { fontSize: 12, textAlign: 'right' },
   empty: { fontSize: 14, marginTop: 8 },
-  bigBtn: { flex: 1, height: 46, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  bigBtn: { flexGrow: 1, flexBasis: 140, height: 46, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   bigBtnText: { fontSize: 14, fontWeight: '600' },
 });

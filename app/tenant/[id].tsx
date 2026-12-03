@@ -20,6 +20,9 @@ import { formatDate } from '../../data/mockData';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { resolvePaymentCurrency } from '../../utils/currency';
 import { DEPOSIT_STATUS } from '../../domain/services/DepositService';
+import { buildTenantStatement } from '../../domain/services/TenantStatementService';
+import { buildTenantStatementHTML } from '../../components/finance/tenantStatementPrint';
+import { printStatement } from '../../components/finance/statementPrint';
 import { CollectionService } from '../../domain/services/CollectionService';
 import { CHEQUE_STATUS } from '../../domain/services/ChequeService';
 
@@ -104,6 +107,12 @@ export default function TenantDetailScreen() {
             </TouchableOpacity>
             <TouchableOpacity disabled={!phone} onPress={() => phone && Linking.openURL(CollectionService.whatsappUrl(phone, ''))} style={[styles.qBtn, { borderColor: colors.border }]}>
               <Ionicons name="logo-whatsapp" size={18} color="#1DA851" /><Text style={[styles.qText, { color: colors.text }]}>واتساب</Text>
+            </TouchableOpacity>
+            <TouchableOpacity disabled={!tenantContracts.length} onPress={() => {
+                const st = buildTenantStatement({ payments, contracts, units, properties } as any, id!, today);
+                printStatement(buildTenantStatementHTML(st, { tenantName: tenant.name, phone: tenant.phone, nationalId: tenant.nationalId }));
+              }} style={[styles.qBtn, { borderColor: colors.border, opacity: tenantContracts.length ? 1 : 0.5 }]}>
+              <Ionicons name="document-text-outline" size={18} color={colors.primary} /><Text style={[styles.qText, { color: colors.text }]}>كشف حساب</Text>
             </TouchableOpacity>
             {canWrite && (
               <TouchableOpacity onPress={() => router.push((active ? `/record-payment?contractId=${active.id}` : '/record-payment') as any)} style={[styles.qBtn, { borderColor: colors.border }]}>
@@ -255,8 +264,8 @@ const styles = StyleSheet.create({
   initials: { color: '#fff', fontSize: 17, fontWeight: '700' },
   name: { fontSize: 17, fontWeight: '600', textAlign: 'right' },
   sub: { fontSize: 13, textAlign: 'right', marginTop: 2 },
-  quick: { flexDirection: 'row', gap: 8 },
-  qBtn: { flex: 1, height: 40, borderRadius: 10, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  qBtn: { flexGrow: 1, flexBasis: '46%', height: 40, borderRadius: 10, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   qText: { fontSize: 13, fontWeight: '500' },
   stats: { flexDirection: 'row', gap: 8 },
   stat: { flex: 1, borderRadius: 14, borderWidth: 1, padding: 12, gap: 4, alignItems: 'flex-end' },

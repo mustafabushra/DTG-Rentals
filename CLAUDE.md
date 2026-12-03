@@ -13,3 +13,5 @@
 - الأخطاء عند المستخدمين تنسجّل في `orgs/{org}/errorLogs` — ارجع لها قبل التخمين.
 - PDF على الويب يُعرض بـ `components/features/PdfPages.tsx` (pdf.js في `public/pdfjs/`)، مو iframe.
 - اختبارات القواعد (`rules-tests/`) تشتغل في CI قبل نشر `firestore.rules`.
+- محتوى الملفات ما ينحفظ داخل سجل المرفق: دائماً في `fileChunks` (`saveChunks`) والمرفق فيه `chunks` بس. الصور: `uri` = نسخة مصغّرة، والكاملة في `fileChunks` (`fullChunks`). السبب: كانت 93% من حجم التحميل عند فتح التطبيق.
+- سجل الإجراءات ينحمّل منه آخر 300 عند الفتح (`AUDIT_INITIAL`)، والكامل من صفحة السجل (`loadAllAuditLogs`).

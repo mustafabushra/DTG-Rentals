@@ -113,6 +113,11 @@ export const FileService = {
   /**
    * Category Arabic label.
    */
+  /** المستندات اللي لها تاريخ انتهاء غالباً — نطلبه ونذكّر قبله بشهر */
+  expiringCategory(category?: FileCategory): boolean {
+    return category === 'ejari' || category === 'insurance' || category === 'civil_defense' || category === 'permit' || category === 'id' || category === 'contract';
+  },
+
   categoryLabel(category?: FileCategory): string {
     if (!category) return 'أخرى';
     const map: Record<FileCategory, string> = {
@@ -124,8 +129,12 @@ export const FileService = {
       payment:     'دفعة',
       maintenance: 'صيانة',
       other:       'أخرى',
+      ejari:         'إيجاري',
+      insurance:     'تأمين المبنى',
+      civil_defense: 'الدفاع المدني',
+      deed:          'صك / سند ملكية',
     };
-    return map[category];
+    return map[category] ?? 'أخرى';
   },
 
   /**

@@ -21,6 +21,9 @@ import { useAttachments } from '../../features/attachments/useAttachments';
 import { FileService }    from '../../domain/services/FileService';
 import type { FileCategory, Attachment } from '../../domain/models';
 import { useAppTheme } from '../../hooks/useAppTheme';
+import { FormDatePicker } from '../forms/FormDatePicker';
+import { formatDate } from '../../data/mockData';
+import { useApp } from '../../context/AppProvider';
 
 // ─── Inline Date Picker ───────────────────────────────────────────────────────
 
@@ -172,6 +175,10 @@ const dpStyles = StyleSheet.create({
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const CATEGORIES: { value: FileCategory; label: string }[] = [
+  { value: 'ejari',         label: 'إيجاري' },
+  { value: 'insurance',     label: 'تأمين المبنى' },
+  { value: 'civil_defense', label: 'الدفاع المدني' },
+  { value: 'deed',          label: 'صك / سند ملكية' },
   { value: 'contract',    label: 'عقد'    },
   { value: 'id',          label: 'هوية'   },
   { value: 'property',    label: 'عقار'   },
@@ -206,8 +213,13 @@ interface AttachmentPanelProps {
 export function AttachmentPanel({ entityType, entityId }: AttachmentPanelProps) {
   const { colors } = useAppTheme();
 
-  const { attachments, add, remove, formatSize, expiryColor } =
+  const { attachments, add, remove, update, formatSize, expiryColor } =
     useAttachments(entityType, entityId);
+  const { canWrite } = useApp();
+  const [editing, setEditing] = useState<Attachment | null>(null);
+  const [editCat, setEditCat] = useState<FileCategory>('other');
+  const [editExp, setEditExp] = useState('');
+  const openEdit = (a: Attachment) => { setEditing(a); setEditCat(a.category ?? 'other'); setEditExp(a.expiryDate ?? ''); };
 
   const [showModal,       setShowModal]       = useState(false);
   const [showPickerMenu,  setShowPickerMenu]  = useState(false);
@@ -408,8 +420,12 @@ export function AttachmentPanel({ entityType, entityId }: AttachmentPanelProps) 
                   <Text style={[styles.expiryText, { color: expiryColor(att.expiryStatus) }]}>
                     {att.expiryStatus === 'expired'       ? '⚠ منتهية — ' :
                      att.expiryStatus === 'expiring_soon' ? '⏳ تنتهي قريباً — ' : '✓ صالحة حتى — '}
-                    {att.expiryDate}
+                    {formatDate(att.expiryDate)}
                   </Text>
+                ) : FileService.expiringCategory(att.category) && canWrite ? (
+                  <TouchableOpacity onPress={() => openEdit(att)}>
+                    <Text style={[styles.expiryText, { color: colors.secondary }]}>+ أضف تاريخ الانتهاء عشان نذكّرك قبله</Text>
+                  </TouchableOpacity>
                 ) : null}
               </View>
 
@@ -422,6 +438,16 @@ export function AttachmentPanel({ entityType, entityId }: AttachmentPanelProps) 
                 >
                   <Ionicons name="eye-outline" size={15} color={colors.primary} />
                 </TouchableOpacity>
+                {canWrite && (
+                  <TouchableOpacity
+                    onPress={() => openEdit(att)}
+                    style={[styles.viewBtn, { backgroundColor: colors.surface }]}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityLabel="تعديل التصنيف وتاريخ الانتهاء"
+                  >
+                    <Ionicons name="create-outline" size={15} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   onPress={() => confirmDelete(att)}
                   style={[styles.viewBtn, { backgroundColor: colors.dangerSubtle }]}
@@ -434,6 +460,46 @@ export function AttachmentPanel({ entityType, entityId }: AttachmentPanelProps) 
           );
         })
       )}
+
+      {/* ── تعديل التصنيف وتاريخ الانتهاء ── */}
+      <Modal
+        visible={!!editing}
+        onClose={() => setEditing(null)}
+        title={editing?.name ?? 'تعديل المستند'}
+        scrollable
+        footer={
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 2 }}>
+              <Button label="حفظ" onPress={() => {
+                if (editing) update(editing.id, { category: editCat, expiryDate: editExp || null });
+                setEditing(null);
+              }} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="إلغاء" variant="outline" onPress={() => setEditing(null)} />
+            </View>
+          </View>
+        }
+      >
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>نوع المستند</Text>
+        <View style={styles.categoryGrid}>
+          {CATEGORIES.map(cat => (
+            <TouchableOpacity key={cat.value} onPress={() => setEditCat(cat.value)}
+              style={[styles.categoryPill, { backgroundColor: editCat === cat.value ? colors.primary : colors.card, borderColor: editCat === cat.value ? colors.primary : colors.border }]}>
+              <Text style={{ color: editCat === cat.value ? colors.textInverse : colors.text, fontSize: fontSize.sm, fontWeight: fontWeight.medium }}>{cat.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <FormDatePicker label="تاريخ الانتهاء" value={editExp} onChange={setEditExp} />
+        <Text style={{ color: colors.textMuted, fontSize: fontSize.xs, lineHeight: 18 }}>
+          بننبّهك في الرئيسية والإشعارات قبل الانتهاء بشهر.
+        </Text>
+        {!!editExp && (
+          <TouchableOpacity onPress={() => setEditExp('')}>
+            <Text style={{ color: colors.danger, fontSize: fontSize.sm }}>شيل تاريخ الانتهاء</Text>
+          </TouchableOpacity>
+        )}
+      </Modal>
 
       {/* ── File viewer ── */}
       <FileViewer attachment={viewing} onClose={() => setViewing(null)} />
