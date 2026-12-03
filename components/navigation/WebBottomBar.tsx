@@ -39,6 +39,10 @@ export function WebBottomBar() {
 
   if (!shouldShowBottomBar(pathname)) return null;
 
+  // لو النظام قاصّ جزء من تحت (يرسمه بلون الصفحة)، هذا الجزء أصلاً مكان خط الرجوع ⇒ ما نضيف حشوة فوقه
+  const gap = typeof window !== 'undefined' ? ((window as any).__dtgBottomGap ?? 0) : 0;
+  const padBottom = gap > 0 ? Math.max(0, insets.bottom - gap) : insets.bottom;
+
   const overdue = payments.filter(p => p.status === 'overdue').length;
   const pick = (list: NavItem[], routes: string[], short: Record<string, string> = {}) =>
     routes
@@ -74,7 +78,7 @@ export function WebBottomBar() {
   };
 
   return (
-    <View style={[styles.bar, { backgroundColor: colors.card, borderTopColor: colors.border, height: 60 + insets.bottom, paddingBottom: insets.bottom }]} accessibilityRole="tablist">
+    <View style={[styles.bar, { backgroundColor: colors.card, borderTopColor: colors.border, height: 60 + padBottom, paddingBottom: padBottom }]} accessibilityRole="tablist">
       {items.map(i => (
         <Tab key={i.key} item={i} active={!drawerOpen && !!i.nav && isNavActive(i.nav, pathname)} onPress={() => router.navigate(i.key as any)} />
       ))}

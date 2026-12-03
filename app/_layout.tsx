@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { onAuthChange } from '../lib/auth';
 import { useScreenSize } from '../hooks/useScreenSize';
 import { WebSidebar, WebDrawer } from '../components/navigation/WebSidebar';
-import { WebBottomBar } from '../components/navigation/WebBottomBar';
+import { WebBottomBar, shouldShowBottomBar } from '../components/navigation/WebBottomBar';
 import * as Font from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -124,8 +124,10 @@ function StackContent() {
       );
     }
     if (typeof document !== 'undefined') {
-      document.documentElement.style.background = colors.background;
-      document.body.style.background = colors.background;
+      // الجزء اللي يرسمه النظام تحت التطبيق ياخذ لون الصفحة: لون الشريط السفلي لو ظاهر، وإلا لون الخلفية
+      const under = shouldShowBottomBar(pathname) ? colors.card : colors.background;
+      document.documentElement.style.background = under;
+      document.body.style.background = under;
     }
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>

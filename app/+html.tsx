@@ -140,9 +140,7 @@ export default function Root({ children }: PropsWithChildren) {
              فيرتفع الشريط السفلي ويبان فراغ تحته. position:fixed + inset:0 = الشاشة كلها بالضبط */
           #root, [data-reactroot] {
             position: fixed;
-            top: 0; right: 0; left: 0;
-            /* --app-h: ارتفاع الشاشة الحقيقي (يحسبه السكربت تحت للآيفون من الشاشة الرئيسية) */
-            height: var(--app-h, 100%);
+            top: 0; right: 0; bottom: 0; left: 0;
             display: flex;
             flex-direction: column;
             padding: 0;
@@ -168,23 +166,22 @@ export default function Root({ children }: PropsWithChildren) {
           }catch(e){}})();
         `}} />
 
-        {/* ── ارتفاع الشاشة الحقيقي: الآيفون من الشاشة الرئيسية يعطي ارتفاع أقصر بشريط الساعة ── */}
+        {/* ── الآيفون من الشاشة الرئيسية: أحياناً يعطي التطبيق مساحة أقصر من الشاشة، والجزء اللي تحت
+             يرسمه النظام بلون خلفية الصفحة. نقيس الفرق عشان الشريط السفلي ما يضيف مسافة زيادة ── */}
         <script dangerouslySetInnerHTML={{ __html: `
           (function(){
-            var standalone = window.navigator.standalone === true ||
-              (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
             function fit(){
-              var h = window.innerHeight;
-              if (standalone && /iPhone|iPad|iPod/.test(navigator.userAgent) && screen && screen.height) {
+              var gap = 0;
+              var standalone = window.navigator.standalone === true;
+              if (standalone && screen && screen.height) {
                 var portrait = window.innerHeight >= window.innerWidth;
                 var full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-                if (full > h) h = full;
+                gap = Math.max(0, full - window.innerHeight);
               }
-              document.documentElement.style.setProperty('--app-h', h + 'px');
+              window.__dtgBottomGap = gap;
             }
             fit();
             window.addEventListener('resize', fit);
-            window.addEventListener('orientationchange', function(){ setTimeout(fit, 300); });
           })();
         `}} />
 
