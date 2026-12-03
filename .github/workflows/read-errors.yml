@@ -4,6 +4,13 @@ jobs:
   run:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          js=$(curl -s https://dtg-rentals.web.app/ | grep -o '/_expo/static/js/web/entry-[a-f0-9]*\.js' | head -1)
-          curl -s "https://dtg-rentals.web.app$js" | grep -oE 'AIza[0-9A-Za-z_-]{35}' | sort -u | sed 's/^/KEY /'
+      - name: Users
+        env: { RT: "${{ secrets.FIREBASE_TOKEN }}" }
+        run: |
+          AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
+          q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":$2}]}}"; }
+          f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
+          echo "== users"; q users false | jq -c "$f" | grep -v '"email"' ; q users false | jq -c "$f | {id, name:.f.name, email:.f.email, role:.f.role, status:.f.status, orgId:.f.orgId, ownerId:.f.ownerId, createdAt:.f.createdAt}"
+          echo "== managedUsers"; q managedUsers true | jq -c "$f | {id, name:.f.name, email:.f.email, role:.f.role, status:.f.status, ownerId:.f.ownerId}"
+          echo "== invites"; q inviteCodes false | jq -c "$f | {id, name:.f.name, role:.f.role, status:.f.status, orgId:.f.orgId, usedBy:.f.usedBy}"
+          echo "== auth"; curl -s -X POST -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://identitytoolkit.googleapis.com/v1/projects/dtg-rentals/accounts:query" -d '{"returnUserInfo":true,"limit":"50"}' | jq -c '.userInfo[]? | {localId, email, lastLoginAt, createdAt, disabled}'
