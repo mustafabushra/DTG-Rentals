@@ -30,7 +30,8 @@ import { canWriteRole } from '../utils/roleUtils';
 import { ownerOfEntity, planStamps } from '../domain/services/OwnerStamps';
 import { saveChunks, deleteChunks, MAX_FILE_CHARS } from '../lib/fileChunks';
 import { makeThumb } from '../lib/imageThumb';
-import { orderBy, limit } from 'firebase/firestore';
+import { orderBy, limit, doc as fsDoc, setDoc as fsSetDoc, serverTimestamp as fsNow } from 'firebase/firestore';
+import { db as fsDb } from '../lib/firebase';
 import { uploadFile, attachmentStoragePath, uploadPhoto, photoStoragePath, deleteFile } from '../lib/storageService';
 
 export interface PropertyPhoto {
@@ -796,6 +797,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isAdmin   = _perms.canManageUsers;
   const isOwner   = currentUser.role === 'owner' || currentUser.role === 'مالك';
   useEffect(() => { setErrorContext({ uid: userId ?? undefined, name: currentUser.name, role: currentUser.role }); }, [userId, currentUser.name, currentUser.role]);
+  // آخر دخول: يظهر للمدير في إدارة المستخدمين (مرة وحدة لكل فتح للتطبيق)
+  useEffect(() => {
+    if (!userId || previewing) return;
+    fsSetDoc(fsDoc(fsDb, 'users', userId), { lastSeenAt: fsNow() }, { merge: true }).catch(() => {});
+  }, [userId]);
 
   // المعاينة متاحة لمن يملك إدارة المستخدمين فقط، وهي **قراءة فقط**:
   // الكتابة باسم المالك تُفسد سجل التدقيق في نظام مالي (من نفّذ فعلاً؟)،

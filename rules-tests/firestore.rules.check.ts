@@ -10,7 +10,7 @@ import { describe, it, beforeAll, afterAll } from 'vitest';
 import {
   initializeTestEnvironment, assertFails, assertSucceeds, type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 const ORG = 'org1';
@@ -150,6 +150,26 @@ describe('الحسابات', () => {
   });
   it('ما يقرا ملف مستخدم ثاني', async () => {
     await assertFails(getDoc(doc(db('ownerA'), 'users/ownerB')));
+  });
+});
+
+describe('إدارة المستخدمين', () => {
+  it('المدير يشوف مستخدمي مؤسسته، والمالك لا', async () => {
+    await assertSucceeds(getDocs(query(collection(db('admin'), 'users'), where('orgId', '==', ORG))));
+    await assertFails(getDocs(query(collection(db('ownerA'), 'users'), where('orgId', '==', ORG))));
+  });
+  it('المدير يوقف حساب، والموقوف ما يقرا شي', async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'users/toRemove'), { role: 'owner', orgId: ORG, status: 'active', ownerId: 'oA' });
+    });
+    await assertSucceeds(getDoc(d('toRemove', 'properties', 'p1')));
+    await assertSucceeds(setDoc(doc(db('admin'), 'users/toRemove'), { status: 'suspended', removed: true }, { merge: true }));
+    await assertFails(getDoc(d('toRemove', 'properties', 'p1')));
+  });
+  it('المستخدم يسجّل آخر دخول لنفسه بس، وما يقدر يغيّر حالته', async () => {
+    await assertSucceeds(setDoc(doc(db('ownerA'), 'users/ownerA'), { lastSeenAt: serverTimestamp() }, { merge: true }));
+    await assertFails(setDoc(doc(db('ownerA'), 'users/ownerB'), { lastSeenAt: serverTimestamp() }, { merge: true }));
+    await assertFails(setDoc(doc(db('ownerA'), 'users/ownerA'), { status: 'active', role: 'admin' }, { merge: true }));
   });
 });
 
