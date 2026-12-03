@@ -4,10 +4,13 @@ jobs:
   run:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get install -y -qq poppler-utils >/dev/null && pip install -q pillow
-      - name: Record Hakan cheques
+      - name: Unit ownership
         env: { RT: "${{ secrets.FIREBASE_TOKEN }}" }
         run: |
-          export AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
-          python3 .tmpjob/hakan.py
+          AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
+          q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":true}]}}" > /tmp/$1.json; }
+          q units; q properties; q owners
+          echo "UNIT"; jq -c '.[] | select(.document) | .document | select(.name|endswith("u1778706041411")) | .fields | {number:.number.stringValue, propertyId:.propertyId.stringValue, ownerId:.ownerId.stringValue, deed:(.titleDeed.mapValue.fields.owners // null)}' /tmp/units.json
+          echo "PROP"; jq -c '.[] | select(.document) | .document | select(.name|endswith("p1778705955596")) | .fields | {name:.name.stringValue, ownerId:.ownerId.stringValue, city:.city.stringValue, country:.country.stringValue}' /tmp/properties.json
+          echo "OWNERS"; jq -c '.[] | select(.document) | .document | {id:(.name|split("/")|.[-1]), name:.fields.name.stringValue}' /tmp/owners.json
+          echo "B1-105 too"; jq -c '.[] | select(.document) | .document | select(.name|endswith("u1778706041410")) | .fields | {number:.number.stringValue, ownerId:.ownerId.stringValue}' /tmp/units.json
