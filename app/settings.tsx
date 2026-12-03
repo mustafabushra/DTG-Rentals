@@ -341,6 +341,8 @@ export default function SettingsScreen() {
         {/* ── الحساب والدعم ── */}
         <SectionHeader title="الحساب والمساعدة" />
         <Group>
+          <Item icon="phone-portrait-outline" label="ويدجت الآيفون" sub="أرقامك على الشاشة الرئيسية بدون ما تفتح التطبيق"
+            onPress={() => { if (typeof window !== 'undefined') window.location.href = '/widget/'; }} />
           <Item icon="lock-closed-outline" label="تغيير كلمة المرور" onPress={() => router.push('/change-password')} />
           <Item icon="help-circle-outline" label="مركز المساعدة" onPress={() => router.push('/help-center')} />
           <Item icon="chatbubble-ellipses-outline" label="تواصل معنا" onPress={() => router.push('/contact-us')} />

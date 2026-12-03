@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ويدجت DTG للآيفون</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#0F2A47;--gold:#B08D4F;--gold2:#D4BC8A;--bg:#F3F4F6;--card:#fff;--text:#161616;--muted:#6C737F;--line:#E5E7EB}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:var(--bg);color:var(--text);
+       padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+  .wrap{max-width:520px;margin:0 auto}
+  header{background:var(--navy);color:#fff;border-radius:0 0 22px 22px;margin:0 -16px 18px;padding:28px 22px 22px}
+  header h1{margin:0 0 6px;font-size:24px}
+  header p{margin:0;color:rgba(255,255,255,.75);font-size:14px;line-height:1.7}
+  .preview{margin-top:16px;background:linear-gradient(#0F2A47,#0A1E33);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .preview .top{grid-column:1/-1;display:flex;justify-content:space-between;font-size:11px;color:rgba(255,255,255,.6)}
+  .preview .top b{color:var(--gold2)}
+  .cell{background:#1A3A5C;border-radius:10px;padding:8px;text-align:right}
+  .cell small{display:block;font-size:10px;color:rgba(255,255,255,.6)}
+  .cell strong{font-size:16px}
+  .red{color:#F97066}.goldt{color:var(--gold2)}
+  ol{list-style:none;margin:0;padding:0;counter-reset:s}
+  li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:10px;counter-increment:s;position:relative;padding-right:56px}
+  li::before{content:counter(s);position:absolute;right:14px;top:14px;width:30px;height:30px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+  li h2{margin:2px 0 6px;font-size:16px}
+  li p{margin:0;color:var(--muted);font-size:14px;line-height:1.7}
+  .btn{display:block;text-align:center;margin-top:12px;background:var(--navy);color:#fff;text-decoration:none;border:0;width:100%;
+       font:600 15px 'IBM Plex Sans Arabic',sans-serif;padding:13px;border-radius:12px;cursor:pointer}
+  .btn.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+  .note{font-size:13px;color:var(--muted);line-height:1.8;background:#fff;border:1px dashed var(--line);border-radius:12px;padding:12px 14px}
+  .ok{display:none;color:#067647;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ويدجت DTG على الآيفون</h1>
+    <p>أرقامك على الشاشة الرئيسية بدون ما تفتح التطبيق: المتأخرات، الشيكات اللي لازم تتودع، وتحصيل الشهر.</p>
+    <div class="preview" aria-hidden="true">
+      <div class="top"><span>3 ديسمبر</span><b>DTG Rentals</b></div>
+      <div class="cell"><small>متأخرات</small><strong class="red">3 دفعات</strong></div>
+      <div class="cell"><small>شيكات للإيداع</small><strong class="goldt">1</strong></div>
+      <div class="cell"><small>تحصيل الشهر</small><strong>45%</strong></div>
+    </div>
+  </header>
+
+  <ol>
+    <li>
+      <h2>نزّل تطبيق Scriptable</h2>
+      <p>مجاني من App Store. هو اللي يشغّل الويدجت.</p>
+      <a class="btn" href="https://apps.apple.com/app/scriptable/id1405459188">فتح App Store</a>
+    </li>
+    <li>
+      <h2>أضف سكربت DTG</h2>
+      <p>اضغط الزر، وبعد التنزيل افتح الملف واختر <b>Scriptable</b>. لو ما فتح، استخدم زر النسخ ثم في Scriptable اضغط ＋ والصق.</p>
+      <a class="btn" href="/widget/DTG.scriptable" download="DTG.scriptable">تنزيل ويدجت DTG</a>
+      <button class="btn alt" id="copy">نسخ السكربت</button>
+      <div class="ok" id="ok">تم النسخ ✓ — افتح Scriptable، اضغط ＋ والصق، وسمّه DTG</div>
+    </li>
+    <li>
+      <h2>سجّل دخول مرة وحدة</h2>
+      <p>في Scriptable اضغط على <b>DTG</b>، ويطلب إيميلك وكلمة مرور تطبيق DTG. كلمة المرور ما تنحفظ.</p>
+    </li>
+    <li>
+      <h2>أضف الويدجت للشاشة</h2>
+      <p>اضغط مطوّلاً على مكان فاضي في الشاشة الرئيسية ← <b>＋</b> فوق ← ابحث <b>Scriptable</b> ← اختر الحجم ← <b>إضافة</b>. بعدها اضغط الويدجت مرة وهو يهتز، وعند <b>Script</b> اختر <b>DTG</b>.</p>
+    </li>
+  </ol>
+
+  <p class="note">كل شخص يشوف أرقامه حسب صلاحيته في التطبيق: المالك يشوف عقاراته بس. الأرقام تتحدّث تقريباً كل 20 دقيقة، والضغط على الويدجت يفتح التطبيق.</p>
+</div>
+<script>
+  document.getElementById('copy').addEventListener('click', async () => {
+    try {
+      const j = await (await fetch('/widget/DTG.scriptable', { cache: 'no-store' })).json();
+      await navigator.clipboard.writeText(j.script);
+      document.getElementById('ok').style.display = 'block';
+    } catch (e) { alert('ما قدرت أنسخ. جرّب زر التنزيل.'); }
+  });
+</script>
+</body>
+</html>

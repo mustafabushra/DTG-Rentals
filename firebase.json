@@ -14,65 +14,177 @@
     {
       "target": "production",
       "public": "dist",
-      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
       "cleanUrls": true,
       "trailingSlash": false,
       "rewrites": [
-        { "source": "/owner/**", "destination": "/index.html" },
-        { "source": "/property/**", "destination": "/index.html" },
-        { "source": "/tenant/**", "destination": "/index.html" },
-        { "source": "/contract/**", "destination": "/index.html" },
-        { "source": "/unit/**", "destination": "/index.html" },
-        { "source": "/payment/**", "destination": "/index.html" },
-        { "source": "/maintenance/**", "destination": "/index.html" },
-        { "source": "/edit-owner/**", "destination": "/index.html" },
-        { "source": "/edit-property/**", "destination": "/index.html" },
-        { "source": "/edit-tenant/**", "destination": "/index.html" },
-        { "source": "/edit-contract/**", "destination": "/index.html" },
-        { "source": "/edit-unit/**", "destination": "/index.html" },
-        { "source": "**", "destination": "/index.html" }
+        {
+          "source": "/owner/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/property/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/tenant/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/contract/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/unit/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/payment/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/maintenance/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-owner/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-property/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-tenant/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-contract/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-unit/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
       ],
       "headers": [
         {
+          "source": "**/*.scriptable",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/octet-stream"
+            },
+            {
+              "key": "Content-Disposition",
+              "value": "attachment; filename=\"DTG.scriptable\""
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
           "source": "/sw.js",
           "headers": [
-            { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
-            { "key": "Service-Worker-Allowed", "value": "/" }
+            {
+              "key": "Cache-Control",
+              "value": "no-cache, no-store, must-revalidate"
+            },
+            {
+              "key": "Service-Worker-Allowed",
+              "value": "/"
+            }
           ]
         },
         {
           "source": "/manifest.json",
-          "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
         },
         {
           "source": "**/*.@(js|css|woff2)",
-          "headers": [{ "key": "Cache-Control", "value": "max-age=31536000, immutable" }]
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "max-age=31536000, immutable"
+            }
+          ]
         },
         {
           "source": "**/*.ttf",
           "headers": [
-            { "key": "Content-Type", "value": "font/ttf" },
-            { "key": "Cache-Control", "value": "max-age=31536000, immutable" },
-            { "key": "Access-Control-Allow-Origin", "value": "*" }
+            {
+              "key": "Content-Type",
+              "value": "font/ttf"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "max-age=31536000, immutable"
+            },
+            {
+              "key": "Access-Control-Allow-Origin",
+              "value": "*"
+            }
           ]
         },
         {
           "source": "**/*.woff",
           "headers": [
-            { "key": "Content-Type", "value": "font/woff" },
-            { "key": "Cache-Control", "value": "max-age=31536000, immutable" }
+            {
+              "key": "Content-Type",
+              "value": "font/woff"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "max-age=31536000, immutable"
+            }
           ]
         },
         {
           "source": "**",
           "headers": [
-            { "key": "X-Content-Type-Options", "value": "nosniff" },
-            { "key": "X-Frame-Options", "value": "DENY" },
-            { "key": "X-XSS-Protection", "value": "1; mode=block" },
-            { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-            { "key": "Permissions-Policy", "value": "geolocation=(), microphone=(), payment=(), usb=()" },
-            { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
-            { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" }
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "strict-origin-when-cross-origin"
+            },
+            {
+              "key": "Permissions-Policy",
+              "value": "geolocation=(), microphone=(), payment=(), usb=()"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+            },
+            {
+              "key": "Cross-Origin-Opener-Policy",
+              "value": "same-origin-allow-popups"
+            }
           ]
         }
       ]
@@ -80,65 +192,177 @@
     {
       "target": "staging",
       "public": "dist",
-      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
       "cleanUrls": true,
       "trailingSlash": false,
       "rewrites": [
-        { "source": "/owner/**", "destination": "/index.html" },
-        { "source": "/property/**", "destination": "/index.html" },
-        { "source": "/tenant/**", "destination": "/index.html" },
-        { "source": "/contract/**", "destination": "/index.html" },
-        { "source": "/unit/**", "destination": "/index.html" },
-        { "source": "/payment/**", "destination": "/index.html" },
-        { "source": "/maintenance/**", "destination": "/index.html" },
-        { "source": "/edit-owner/**", "destination": "/index.html" },
-        { "source": "/edit-property/**", "destination": "/index.html" },
-        { "source": "/edit-tenant/**", "destination": "/index.html" },
-        { "source": "/edit-contract/**", "destination": "/index.html" },
-        { "source": "/edit-unit/**", "destination": "/index.html" },
-        { "source": "**", "destination": "/index.html" }
+        {
+          "source": "/owner/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/property/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/tenant/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/contract/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/unit/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/payment/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/maintenance/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-owner/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-property/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-tenant/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-contract/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/edit-unit/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
       ],
       "headers": [
         {
+          "source": "**/*.scriptable",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/octet-stream"
+            },
+            {
+              "key": "Content-Disposition",
+              "value": "attachment; filename=\"DTG.scriptable\""
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
           "source": "/sw.js",
           "headers": [
-            { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
-            { "key": "Service-Worker-Allowed", "value": "/" }
+            {
+              "key": "Cache-Control",
+              "value": "no-cache, no-store, must-revalidate"
+            },
+            {
+              "key": "Service-Worker-Allowed",
+              "value": "/"
+            }
           ]
         },
         {
           "source": "/manifest.json",
-          "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
         },
         {
           "source": "**/*.@(js|css|woff2)",
-          "headers": [{ "key": "Cache-Control", "value": "max-age=31536000, immutable" }]
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "max-age=31536000, immutable"
+            }
+          ]
         },
         {
           "source": "**/*.ttf",
           "headers": [
-            { "key": "Content-Type", "value": "font/ttf" },
-            { "key": "Cache-Control", "value": "max-age=31536000, immutable" },
-            { "key": "Access-Control-Allow-Origin", "value": "*" }
+            {
+              "key": "Content-Type",
+              "value": "font/ttf"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "max-age=31536000, immutable"
+            },
+            {
+              "key": "Access-Control-Allow-Origin",
+              "value": "*"
+            }
           ]
         },
         {
           "source": "**/*.woff",
           "headers": [
-            { "key": "Content-Type", "value": "font/woff" },
-            { "key": "Cache-Control", "value": "max-age=31536000, immutable" }
+            {
+              "key": "Content-Type",
+              "value": "font/woff"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "max-age=31536000, immutable"
+            }
           ]
         },
         {
           "source": "**",
           "headers": [
-            { "key": "X-Content-Type-Options", "value": "nosniff" },
-            { "key": "X-Frame-Options", "value": "DENY" },
-            { "key": "X-XSS-Protection", "value": "1; mode=block" },
-            { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-            { "key": "Permissions-Policy", "value": "geolocation=(), microphone=(), payment=(), usb=()" },
-            { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
-            { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" }
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "strict-origin-when-cross-origin"
+            },
+            {
+              "key": "Permissions-Policy",
+              "value": "geolocation=(), microphone=(), payment=(), usb=()"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+            },
+            {
+              "key": "Cross-Origin-Opener-Policy",
+              "value": "same-origin-allow-popups"
+            }
           ]
         }
       ]

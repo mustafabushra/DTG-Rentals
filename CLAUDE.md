@@ -15,3 +15,4 @@
 - اختبارات القواعد (`rules-tests/`) تشتغل في CI قبل نشر `firestore.rules`.
 - محتوى الملفات ما ينحفظ داخل سجل المرفق: دائماً في `fileChunks` (`saveChunks`) والمرفق فيه `chunks` بس. الصور: `uri` = نسخة مصغّرة، والكاملة في `fileChunks` (`fullChunks`). السبب: كانت 93% من حجم التحميل عند فتح التطبيق.
 - سجل الإجراءات ينحمّل منه آخر 300 عند الفتح (`AUDIT_INITIAL`)، والكامل من صفحة السجل (`loadAllAuditLogs`).
+- ويدجت الآيفون (Scriptable): المصدر `widget/DTG-Widget.js`، وبعد أي تعديل شغّل `python3 widget/build.py` (يبني `public/widget/DTG.scriptable`). صفحة التركيب: `/widget/`.
