@@ -111,7 +111,7 @@ function SidebarContent({ colors, onNavigate }: { colors: any; onNavigate: (rout
       </View>
 
       {/* User Footer: الاسم يفتح الإعدادات، وزر الخروج واضح بجنبه */}
-      <View style={[styles.userRow, { borderTopColor: colors.chromeBorder, backgroundColor: colors.chromeRaised, paddingBottom: spacing[3] + insets.bottom }]}>
+      <View style={[styles.userRow, { borderTopColor: colors.chromeBorder, backgroundColor: colors.chromeRaised, paddingBottom: spacing[3] + Math.max(0, insets.bottom - (typeof window !== 'undefined' ? ((window as any).__dtgBottomGap ?? 0) : 0)) }]}>
         <TouchableOpacity style={styles.userTap} onPress={() => onNavigate('/settings')} activeOpacity={0.8} accessibilityLabel="الإعدادات">
           <View style={[styles.avatar, { backgroundColor: '#D4BC8A' }]}>
             <Text style={[styles.avatarText, { color: '#071729' }]}>

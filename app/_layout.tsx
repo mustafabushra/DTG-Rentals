@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from '../context/AppProvider';
-import { SidebarProvider } from '../context/SidebarContext';
+import { SidebarProvider, useSidebar } from '../context/SidebarContext';
 import { FinanceProvider } from '../context/FinanceProvider';
 import { RequestsProvider } from '../context/RequestsProvider';
 import { UpdateBanner } from '../components/ui/UpdateBanner';
@@ -45,6 +45,7 @@ function StackContent() {
   const systemScheme = useColorScheme();
   const resolvedScheme = theme === 'system' ? (systemScheme ?? 'light') : theme;
   const colors = Colors[resolvedScheme];
+  const { open: drawerOpen } = useSidebar();
 
   const stack = (
     <Stack
@@ -125,7 +126,7 @@ function StackContent() {
     }
     if (typeof document !== 'undefined') {
       // الجزء اللي يرسمه النظام تحت التطبيق ياخذ لون الصفحة: لون الشريط السفلي لو ظاهر، وإلا لون الخلفية
-      const under = shouldShowBottomBar(pathname) ? colors.card : colors.background;
+      const under = drawerOpen ? colors.chromeRaised : shouldShowBottomBar(pathname) ? colors.card : colors.background;
       document.documentElement.style.background = under;
       document.body.style.background = under;
     }
