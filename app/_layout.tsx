@@ -26,6 +26,7 @@ import { PWAInstallPrompt } from '../components/ui/PWAInstallPrompt';
 import { OnboardingTour } from '../components/ui/OnboardingTour';
 import { initSessionManager } from '../lib/sessionManager';
 import { shouldEnterApp, signedOutRedirect, AUTH_SCREENS } from '../lib/authRouting';
+import { ChoosePasswordPrompt } from '../components/ui/ChoosePasswordPrompt';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -275,6 +276,7 @@ export default function RootLayout() {
                   <ThemedApp />
                   <OfflineBanner />
                   <UpdateBanner />
+                  <ChoosePasswordPrompt />
                   <PWAInstallPrompt />
                   <OnboardingTour />
                 </>

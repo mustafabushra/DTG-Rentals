@@ -22,7 +22,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { getActiveOrgId } from '../lib/firestoreService';
-import { generateInviteCode, formatInviteCode } from '../lib/invites';
+import { generateInviteCode, formatInviteCode, displayLogin } from '../lib/invites';
 import { useApp } from '../context/AppProvider';
 import { isAdminRole } from '../utils/roleUtils';
 import { useAppTheme } from '../hooks/useAppTheme';
@@ -194,7 +194,7 @@ export default function UserManagementScreen() {
 
   const shareInvite = (name: string, code: string) => {
     const pretty = formatInviteCode(code);
-    const msg = `السلام عليكم ${name}،\nهذي دعوتك لتطبيق DTG Rentals:\n1) افتح https://dtg-rentals.web.app/register-code\n2) اكتب الكود: ${pretty}\n3) اختر إيميلك وكلمة مرور\nالكود صالح 30 يوم.`;
+    const msg = `السلام عليكم ${name}،\nهذي دعوتك لتطبيق DTG Rentals.\nاضغط الرابط وادخل مباشرة:\nhttps://dtg-rentals.web.app/register-code?code=${code}\n\nكود الدخول: ${pretty}\n(احفظه، تدخل فيه كل مرة)`;
     Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`);
   };
 
@@ -342,8 +342,8 @@ export default function UserManagementScreen() {
         <ScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
           {editing && !isInvite && (
             <View style={[styles.accountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <Text style={[styles.accountLbl, { color: colors.textMuted }]}>الدخول بالإيميل</Text>
-              <Text style={[styles.accountEmail, { color: colors.text }]} selectable numberOfLines={1}>{editing.email || '—'}</Text>
+              <Text style={[styles.accountLbl, { color: colors.textMuted }]}>الدخول</Text>
+              <Text style={[styles.accountEmail, { color: colors.text }]} selectable numberOfLines={1}>{displayLogin(editing.email) || '—'}</Text>
               <Text style={[styles.accountLbl, { color: colors.textMuted }]}>{ago(editing.lastSeenAt)}</Text>
             </View>
           )}
@@ -351,7 +351,7 @@ export default function UserManagementScreen() {
             <View style={[styles.infoNote, { backgroundColor: colors.primarySubtle, borderColor: colors.primary + '30' }]}>
               <Ionicons name="key-outline" size={16} color={colors.primary} />
               <Text style={[styles.infoNoteText, { color: colors.primary }]}>
-                يتولّد كود دعوة ترسله له بالواتساب. هو يختار إيميله وكلمة مروره بنفسه، فكل واحد يدخل بإيميله الحقيقي.
+                يتولّد كود ترسله له بالواتساب. يضغط الرابط ويدخل مباشرة بالكود — بدون إيميل. وبعدها نقترح عليه كلمة مرور (اختياري).
               </Text>
             </View>
           )}
@@ -509,7 +509,7 @@ export default function UserManagementScreen() {
                       {isMe && <Text style={[styles.me, { color: colors.primary, backgroundColor: colors.primarySubtle }]}>أنت</Text>}
                     </View>
                     <Text style={[styles.email, { color: colors.textMuted }]} numberOfLines={1}>
-                      {u.status === 'invite' ? `كود ${formatInviteCode(u.code ?? u.id)}` : (u.email || '—')}
+                      {u.status === 'invite' ? `كود ${formatInviteCode(u.code ?? u.id)}` : (displayLogin(u.email) || '—')}
                     </Text>
                     <View style={styles.metaRow}>
                       <View style={[styles.roleChip, { backgroundColor: cfg.bg }]}>

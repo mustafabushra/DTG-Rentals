@@ -268,13 +268,13 @@ export default function LoginScreen() {
 
             {/* تسجيل بكود دعوة (للملاك المدعوّين من قبل مدير) */}
             <TouchableOpacity
-              style={styles.inviteCodeBtn}
+              style={[styles.inviteCodeBtn, { borderWidth: 1.5, borderColor: colors.secondary, borderRadius: 12, paddingVertical: 12, marginTop: 8 }]}
               onPress={() => router.push('/register-code')}
               activeOpacity={0.7}
             >
-              <Ionicons name="key-outline" size={16} color={colors.secondary} />
-              <Text style={[styles.inviteCodeText, { color: colors.secondary }]}>
-                عندك كود دعوة؟ سجّل هنا
+              <Ionicons name="key-outline" size={18} color={colors.secondary} />
+              <Text style={[styles.inviteCodeText, { color: colors.secondary, fontSize: 15, fontWeight: '700' }]}>
+                عندك كود؟ ادخل فيه مباشرة
               </Text>
             </TouchableOpacity>
 

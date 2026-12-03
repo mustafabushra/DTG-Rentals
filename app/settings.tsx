@@ -1,3 +1,5 @@
+import { roleLabel } from '../utils/roleUtils';
+import { displayLogin } from '../lib/invites';
 import { Toggle } from '../components/ui/Toggle';
 import React, { useState, useEffect } from 'react';
 import {
@@ -228,7 +230,7 @@ export default function SettingsScreen() {
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>{currentUser.name}</Text>
             <Text style={[styles.profileEmail, { color: colors.textMuted }]} numberOfLines={1}>
-              {currentUser.role}{currentUser.email ? ` · ${currentUser.email}` : ''}
+              {roleLabel(currentUser.role)}{currentUser.email ? ` · ${displayLogin(currentUser.email)}` : ''}
             </Text>
           </View>
           <Text style={[styles.editLink, { color: colors.primary }]}>تعديل</Text>

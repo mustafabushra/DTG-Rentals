@@ -68,7 +68,7 @@ interface AppState {
   dataLoading: boolean;
   secondaryLoading: boolean;
   refreshData: () => void;
-  currentUser: { id: string; name: string; email: string; phone: string; role: string; ownerId?: string; orgId?: string };
+  currentUser: { id: string; name: string; email: string; phone: string; role: string; ownerId?: string; orgId?: string; loginCode?: string; pwChosen?: boolean };
   theme: ThemeMode;
   notificationPrefs: NotificationPrefs;
   propertyPhotos: Record<string, PropertyPhoto[]>;
@@ -314,7 +314,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     contracts: true, payments: true, documents: true, maintenance: true,
   });
   const [currentUser, setCurrentUser] = useState<{
-    id: string; name: string; email: string; phone: string; role: string; ownerId?: string; orgId?: string;
+    id: string; name: string; email: string; phone: string; role: string; ownerId?: string; orgId?: string; loginCode?: string; pwChosen?: boolean;
   }>({
     id: '', name: 'مدير النظام', email: '', phone: '', role: 'مدير عام',
   });
@@ -365,7 +365,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // مالك تابع لشركة (role=owner + ownerId) → نحصر استعلاماته على سجلاته فقط
       let scopeOwnerId: string | null = null;
       try {
-        const profile = await getUserProfile(firebaseUser.uid);
+        // أول دخول بعد إنشاء الحساب: قراءة الملف أحياناً تفشل لأن الدخول ما اكتمل للحين ⇒ نعيد المحاولة
+        let profile: any = null;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          try { profile = await getUserProfile(firebaseUser.uid); } catch (e) { if (attempt === 3) throw e; }
+          if (profile || gen !== loadGenRef.current) break;
+          await new Promise(r => setTimeout(r, 600 * (attempt + 1)));
+        }
         if (gen !== loadGenRef.current) return; // stale — newer auth event took over
         // المستخدمون الجدد دائماً لديهم orgId صريح (=uid). غيابه يعني حساباً قديماً
         // أُنشئ قبل تعدد المؤسسات → ينتمي للمؤسسة الأصلية 'main' (لا uid، وإلا استعلم مؤسسة فارغة).
@@ -375,10 +381,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCurrentUser(prev => ({
           ...prev,
           id:      firebaseUser.uid,
-          name:    profile?.name    ?? firebaseUser.displayName ?? 'مستخدم',
+          name:    profile?.name    || firebaseUser.displayName || (firebaseUser.email ?? '').split('@')[0] || 'مستخدم',
           email:   profile?.email   ?? firebaseUser.email ?? '',
           phone:   profile?.phone   ?? '',
-          role:    profile?.role    ?? 'مدير عام',
+          // بدون ملف = أقل صلاحية (قبل كان يفترض "مدير عام" فتطلع واجهة مدير والنظام يرفض كل شي)
+          role:    profile?.role    ?? 'viewer',
+          loginCode: profile?.loginCode ?? undefined,
+          pwChosen:  profile?.pwChosen ?? undefined,
           ownerId: profile?.ownerId ?? undefined,
           orgId:   resolvedOrgId,
         }));
@@ -394,10 +403,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCurrentUser(prev => ({
           ...prev,
           id:    firebaseUser.uid,
-          name:  firebaseUser.displayName ?? 'مستخدم',
+          name:  firebaseUser.displayName || (firebaseUser.email ?? '').split('@')[0] || 'مستخدم',
           email: firebaseUser.email ?? '',
+          role:  'viewer',
           orgId: resolvedOrgId,
         }));
+        reportError(new Error('تعذّر تحميل ملف المستخدم'), 'تحميل الملف الشخصي');
       }
       // ضبط المؤسسة النشطة قبل أي تحميل بيانات — حاسم: كل الاستعلامات تعتمد عليها
       setActiveOrgId(resolvedOrgId);

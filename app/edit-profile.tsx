@@ -1,3 +1,4 @@
+import { displayLogin } from '../lib/invites';
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { router } from 'expo-router';
@@ -60,7 +61,7 @@ export default function EditProfileScreen() {
         <FormInput label="الاسم الكامل" value={form.name} onChangeText={set('name')} required icon="person-outline" error={errors.name} />
         <FormInput label="رقم الجوال" value={form.phone} onChangeText={set('phone')} keyboardType="phone-pad" icon="call-outline" />
         {/* البريد الإلكتروني والدور للعرض فقط */}
-        <FormInput label="البريد الإلكتروني" value={currentUser.email} onChangeText={() => {}} icon="mail-outline" editable={false} />
+        <FormInput label="الدخول" value={displayLogin(currentUser.email)} onChangeText={() => {}} icon="mail-outline" editable={false} />
         <FormInput label="الصلاحية" value={currentUser.role} onChangeText={() => {}} icon="briefcase-outline" editable={false} />
 
         {/* Change Password Link */}

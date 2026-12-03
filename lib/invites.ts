@@ -41,7 +41,7 @@ export function normalizeInviteCode(input: string): string {
  * يُنفَّذ عبر تطبيق Firebase ثانوي حتى تكتمل كتابة البروفايل قبل تسجيل الدخول في
  * التطبيق الأساسي — وإلا سبق onAuthChange كتابةَ المستند فحمّل بروفايلاً فارغاً.
  */
-export async function redeemInviteCode(code: string, email: string, password: string): Promise<void> {
+export async function redeemInviteCode(code: string, email: string, password: string, extra: Record<string, any> = {}): Promise<void> {
   const norm      = normalizeInviteCode(code);
   const cleanEmail = email.trim().toLowerCase();
   if (!norm) throw new Error('كود الدعوة مطلوب');
@@ -83,7 +83,7 @@ export async function redeemInviteCode(code: string, email: string, password: st
     await setDoc(doc(secondary.db, 'users', newUid), {
       name, email: cleanEmail, role: invite.role, orgId,
       ...(ownerId ? { ownerId } : {}),
-      status: 'active', inviteCode: norm, createdAt: serverTimestamp(),
+      status: 'active', inviteCode: norm, createdAt: serverTimestamp(), ...extra,
     });
 
     // 4) سجل المستخدم في قائمة المدير
@@ -107,4 +107,46 @@ export async function redeemInviteCode(code: string, email: string, password: st
 
   // 6) تسجيل الدخول في التطبيق الأساسي — البروفايل جاهز الآن، فيُحمّل صحيحاً ويوجّه onAuthChange
   await signInWithEmailAndPassword(primaryAuth, cleanEmail, password);
+}
+
+// ─── الدخول بالكود بس ──────────────────────────────────────────────────────────
+// الكود نفسه يصير اسم الدخول: يكتب الكود ويدخل مباشرة، بدون إيميل.
+// بعد أول دخول نعرض عليه يختار كلمة مرور (اختياري). لو ما اختار، يدخل بالكود بروحه.
+export const CODE_EMAIL_DOMAIN = 'code.dtg-rentals.app';
+export const codeEmail = (norm: string) => `${norm.toLowerCase()}@${CODE_EMAIL_DOMAIN}`;
+const defaultCodePassword = (norm: string) => `dtg-${norm}-${norm.split('').reverse().join('')}`;
+export const isCodeAccount = (email?: string | null) => !!email && email.toLowerCase().endsWith('@' + CODE_EMAIL_DOMAIN);
+export const codeFromEmail = (email?: string | null) => isCodeAccount(email) ? formatInviteCode(email!.split('@')[0]) : '';
+/** الإيميل للعرض: حساب الكود يطلع "يدخل بالكود ABC-123" بدل الإيميل الداخلي */
+export const displayLogin = (email?: string | null) => isCodeAccount(email) ? `يدخل بالكود ${codeFromEmail(email)}` : (email ?? '');
+
+export async function enterWithCode(code: string, password?: string): Promise<{ firstTime: boolean }> {
+  const norm = normalizeInviteCode(code);
+  if (norm.length !== 6) throw new Error('الكود 6 حروف وأرقام، مثل ABC-7K9');
+  const primaryAuth = getFirebaseAuth();
+  if (!primaryAuth) throw new Error('Auth not available');
+  const email = codeEmail(norm);
+  const pw = password?.trim() || defaultCodePassword(norm);
+
+  // 1) دخل قبل؟ يدخل مباشرة
+  try {
+    await signInWithEmailAndPassword(primaryAuth, email, pw);
+    return { firstTime: false };
+  } catch (e: any) {
+    const c = e?.code ?? '';
+    if (c === 'auth/too-many-requests') throw new Error('محاولات كثيرة. انتظر شوي وجرّب.');
+    if (c === 'auth/network-request-failed') throw new Error('ما فيه اتصال بالإنترنت.');
+    if (password?.trim()) throw new Error('كلمة المرور غلط. لو ما اخترت كلمة مرور، اتركها فاضية.');
+  }
+
+  // 2) أول مرة: نفعّل الدعوة وننشئ الحساب بالكود
+  try {
+    await redeemInviteCode(norm, email, pw, { loginCode: norm, pwChosen: false });
+    return { firstTime: true };
+  } catch (e: any) {
+    if (/مسجّل مسبقاً|already|in-use/i.test(String(e?.message ?? '') + (e?.code ?? ''))) {
+      throw new Error('هذا الكود له كلمة مرور. اكتبها في خانة كلمة المرور.');
+    }
+    throw e;
+  }
 }
