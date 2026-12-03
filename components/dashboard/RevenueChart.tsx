@@ -83,7 +83,7 @@ export function RevenueChart({ data, currency = 'ريال' }: Props) {
       {sel && (
         <View style={[styles.tooltip, { backgroundColor: colors.surface }]}>
           <Text style={[styles.tooltipMonth, { color: colors.text }]}>
-            {ARABIC_MONTHS[Number(sel.month.split('-')[1]) - 1]} {sel.month.split('-')[0]}
+            {ARABIC_MONTHS[Number((sel.month ?? "").split('-')[1]) - 1]} {(sel.month ?? "").split('-')[0]}
           </Text>
           <Text style={[styles.tooltipAmt, { color: colors.text }]}>{sel.revenue.toLocaleString('en-US')} {currency}</Text>
         </View>
@@ -125,7 +125,7 @@ export function RevenueChart({ data, currency = 'ريال' }: Props) {
           const d = data[i];
           const x = toX(i);
           const y = toY(v);
-          const mLabel = ARABIC_MONTHS[Number(d.month.split('-')[1]) - 1]?.slice(0, 3) ?? '';
+          const mLabel = ARABIC_MONTHS[Number((d.month ?? "").split('-')[1]) - 1]?.slice(0, 3) ?? '';
           const isSel  = selected === i;
           return (
             <React.Fragment key={d.month}>

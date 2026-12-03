@@ -73,9 +73,10 @@ export function daysFromNow(iso: string) {
   return Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
 }
 export function formatArabicDate(iso: string) {
+  if (!iso) return '—';
   const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو',
                   'يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-  const [y, m, d] = iso.split('-');
+  const [y, m, d] = (iso ?? "").split('-');
   return `${Number(d)} ${MONTHS[Number(m)-1]} ${y}`;
 }
 

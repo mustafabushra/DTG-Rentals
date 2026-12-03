@@ -583,7 +583,7 @@ export default function FinancialReportsScreen() {
                         <View style={styles.barWrap}>
                           <View style={[styles.bar, { height: Math.max(barH, 4), backgroundColor: colors.primary }]} />
                         </View>
-                        <Text style={[styles.barLabel, { color: colors.textMuted }]}>{showLabel ? d.month.substring(0, 3) : ''}</Text>
+                        <Text style={[styles.barLabel, { color: colors.textMuted }]}>{showLabel ? (d.month ?? "").substring(0, 3) : ''}</Text>
                       </View>
                     );
                   })}

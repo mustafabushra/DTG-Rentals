@@ -31,7 +31,7 @@ const DAY_MS = 86400000;
 
 function dayNum(date?: string): number {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
-  const [y, m, d] = date.split('-').map(Number);
+  const [y, m, d] = (date ?? "").split('-').map(Number);
   if (m < 1 || m > 12 || d < 1 || d > 31) return NaN;
   const t = Date.UTC(y, m - 1, d);
   const back = new Date(t);

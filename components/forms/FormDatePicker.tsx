@@ -15,7 +15,7 @@ const MONTHS = [
 const DAY_LABELS = ['أح','إث','ثل','أر','خم','جم','سب'];
 
 function parseIso(iso: string) {
-  const [y, m, d] = iso.split('-').map(Number);
+  const [y, m, d] = (iso ?? "").split('-').map(Number);
   if (!y || !m || !d) return null;
   return { year: y, month: m - 1, day: d };
 }

@@ -124,7 +124,7 @@ function StackContent() {
       );
     }
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
         <View style={{ flex: 1 }}>{stack}</View>
         <WebBottomBar />
         <WebDrawer />

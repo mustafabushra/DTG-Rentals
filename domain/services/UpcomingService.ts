@@ -94,7 +94,7 @@ export function buildUpcoming(src: Src, opts: { today?: string; days?: number } 
   for (const e of src.calendarEvents ?? []) {
     if (!inWindow(e.date)) continue;
     out.push({
-      id: `e-${e.id}`, kind: 'calendar', date: e.date.slice(0, 10), daysLeft: daysBetween(today, e.date),
+      id: `e-${e.id}`, kind: 'calendar', date: (e.date ?? "").slice(0, 10), daysLeft: daysBetween(today, e.date),
       title: e.title, subtitle: e.notes ?? 'موعد في التقويم', route: '/calendar',
     });
   }

@@ -4,6 +4,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp } from '../../context/AppProvider';
@@ -26,6 +27,7 @@ type Tab = 'payments' | 'contracts' | 'docs';
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
 export default function TenantDetailScreen() {
+  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useAppTheme();
   const { tenants, contracts, payments, units, properties, canWrite, canDelete } = useApp();
@@ -83,15 +85,15 @@ export default function TenantDetailScreen() {
         rightText={canWrite ? { label: 'تعديل', onPress: () => router.push(`/edit-tenant/${id}`) } : undefined}
       />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}>
         {/* من هو */}
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.who}>
             <View style={[styles.avatar, { backgroundColor: colors.primary }]}><Text style={styles.initials}>{initials}</Text></View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{tenant.name}</Text>
+              <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>{tenant.name}</Text>
               <Text style={[styles.sub, { color: colors.textMuted }]} numberOfLines={1}>
-                {active ? `${prop?.name ?? ''}${unit ? `، وحدة ${unit.number}` : ''}` : 'ما عنده عقد ساري'}
+                {active ? [prop?.name, unit ? `وحدة ${unit.number}` : ''].filter(Boolean).join(' — ') : 'ما عنده عقد ساري'}
                 {tenant.nationality ? ` · ${tenant.nationality}` : ''}
               </Text>
             </View>
@@ -129,7 +131,9 @@ export default function TenantDetailScreen() {
           </TouchableOpacity>
           <View style={[styles.stat, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.statLbl, { color: colors.textMuted }]}>دفع في {year}</Text>
-            <CurrencyText amount={paidYear} currency={mainCur} size={18} color={colors.success} />
+            {paidYear > 0
+              ? <CurrencyText amount={paidYear} currency={mainCur} size={18} color={colors.success} />
+              : <Text style={[styles.statVal, { color: colors.textMuted }]}>ما دفع شي</Text>}
           </View>
         </View>
 
@@ -158,7 +162,8 @@ export default function TenantDetailScreen() {
             <Text style={[styles.title, { color: colors.text }]}>سجل الأقساط</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
               {list.map(p => {
-                const d = new Date(p.dueDate + 'T00:00:00');
+                const [yy, mm] = (p.dueDate ?? '').split('-');
+                const mon = MONTHS[Number(mm) - 1] ?? '—';
                 const c = tone(p);
                 const filled = c !== colors.border;
                 return (
@@ -166,8 +171,8 @@ export default function TenantDetailScreen() {
                     <View style={[styles.block, { backgroundColor: filled ? c : 'transparent', borderColor: c }, (p.dueDate ?? "").slice(0, 7) === today.slice(0, 7) && { borderWidth: 2, borderColor: colors.text }]}>
                       {p.cheque && p.status !== 'paid' && <Ionicons name="card" size={11} color="#fff" />}
                     </View>
-                    <Text style={[styles.cellLbl, { color: colors.textMuted }]}>{MONTHS[d.getMonth()].slice(0, 3)}</Text>
-                    <Text style={[styles.cellYr, { color: colors.textMuted }]}>{String(d.getFullYear()).slice(2)}</Text>
+                    <Text style={[styles.cellLbl, { color: colors.textMuted }]} numberOfLines={1}>{mon}</Text>
+                    <Text style={[styles.cellYr, { color: colors.textMuted }]}>{yy || ''}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -199,14 +204,14 @@ export default function TenantDetailScreen() {
                 </TouchableOpacity>
               )}
               {[...shown].reverse().map((p, i) => {
-                const d = new Date(p.dueDate + 'T00:00:00');
+                const [ry, rm, rd] = (p.dueDate ?? '').split('-');
                 const c = tone(p);
                 return (
                   <TouchableOpacity key={p.id} onPress={() => router.push(`/payment/${p.id}` as any)}
                     style={[styles.row, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
                     <View style={[styles.dateBox, { backgroundColor: colors.surface }]}>
-                      <Text style={[styles.day, { color: colors.text }]}>{d.getDate()}</Text>
-                      <Text style={[styles.mon, { color: colors.textMuted }]}>{MONTHS[d.getMonth()]}</Text>
+                      <Text style={[styles.day, { color: colors.text }]}>{rd ? Number(rd) : '—'}</Text>
+                      <Text style={[styles.mon, { color: colors.textMuted }]}>{MONTHS[Number(rm) - 1] ?? ''}{ry && ry !== String(new Date().getFullYear()) ? ` ${ry}` : ''}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.rowTitle, { color: colors.text }]}>القسط {p.installmentNumber}</Text>
@@ -260,10 +265,10 @@ const styles = StyleSheet.create({
   statSub: { fontSize: 11 },
   title: { fontSize: 15, fontWeight: '600', textAlign: 'right' },
   strip: { gap: 6, paddingVertical: 2 },
-  cell: { alignItems: 'center', gap: 3 },
+  cell: { alignItems: 'center', gap: 3, minWidth: 46 },
   block: { width: 30, height: 30, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  cellLbl: { fontSize: 10 },
-  cellYr: { fontSize: 9, marginTop: -3 },
+  cellLbl: { fontSize: 11 },
+  cellYr: { fontSize: 10, marginTop: -2 },
   legend: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
   legItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legDot: { width: 10, height: 10, borderRadius: 3 },

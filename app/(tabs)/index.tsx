@@ -59,7 +59,7 @@ function tlUrgencyLabel(days: number): string {
 }
 
 function formatTlDate(iso: string) {
-  const [y, m, d] = iso.split('-');
+  const [y, m, d] = (iso ?? "").split('-');
   return `${Number(d)} ${ARABIC_MONTHS[Number(m) - 1]}`;
 }
 

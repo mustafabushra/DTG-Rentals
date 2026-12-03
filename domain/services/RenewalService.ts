@@ -44,7 +44,7 @@ function pad(n: number): string { return String(n).padStart(2, '0'); }
 
 /** إضافة أشهر تقويمية مع قصّ اليوم لآخر يوم في الشهر (31 يناير + شهر = 28/29 فبراير). */
 function addMonths(iso: string, months: number): string {
-  const parts = iso.split('-').map(Number);
+  const parts = (iso ?? "").split('-').map(Number);
   if (parts.length !== 3 || parts.some(isNaN)) return iso;
   const [y, m, d] = parts;
   const total = y * 12 + (m - 1) + months;
@@ -56,8 +56,8 @@ function addMonths(iso: string, months: number): string {
 
 /** عدد الأشهر التقويمية الكاملة بين تاريخين، أو null إن لم تكن المدة أشهراً كاملة. */
 function wholeMonthsBetween(from: string, to: string): number | null {
-  const a = from.split('-').map(Number);
-  const b = to.split('-').map(Number);
+  const a = (from ?? "").split('-').map(Number);
+  const b = (to ?? "").split('-').map(Number);
   if (a.length !== 3 || b.length !== 3) return null;
   const months = (b[0] - a[0]) * 12 + (b[1] - a[1]);
   if (months <= 0) return null;

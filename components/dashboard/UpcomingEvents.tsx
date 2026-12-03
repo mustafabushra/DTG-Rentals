@@ -46,9 +46,9 @@ export function UpcomingEvents({ days = 60, initial = 8 }: { days?: number; init
 
   const groups: { key: string; title: string; items: UpcomingEvent[] }[] = [];
   for (const e of shown) {
-    const key = e.date.slice(0, 7);
+    const key = (e.date ?? "").slice(0, 7);
     let g = groups.find(x => x.key === key);
-    if (!g) { const [y, m] = key.split('-'); g = { key, title: `${MONTHS[+m - 1]} ${y}`, items: [] }; groups.push(g); }
+    if (!g) { const [y, m] = (key ?? "").split('-'); g = { key, title: `${MONTHS[+m - 1]} ${y}`, items: [] }; groups.push(g); }
     g.items.push(e);
   }
 
@@ -108,8 +108,8 @@ export function UpcomingEvents({ days = 60, initial = 8 }: { days?: number; init
               <View key={e.id} style={[styles.row, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
                 <TouchableOpacity style={styles.main} onPress={() => e.route && router.push(e.route as any)} activeOpacity={0.7}>
                   <View style={[styles.date, { borderColor: colors.border }]}>
-                    <Text style={[styles.day, { color: colors.text }]}>{+e.date.slice(8, 10)}</Text>
-                    <Text style={[styles.mon, { color: colors.textMuted }]}>{MONTHS[+e.date.slice(5, 7) - 1]}</Text>
+                    <Text style={[styles.day, { color: colors.text }]}>{+(e.date ?? "").slice(8, 10)}</Text>
+                    <Text style={[styles.mon, { color: colors.textMuted }]}>{MONTHS[+(e.date ?? "").slice(5, 7) - 1]}</Text>
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={styles.titleLine}>

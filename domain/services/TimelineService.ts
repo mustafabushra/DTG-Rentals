@@ -116,7 +116,7 @@ export function groupTimeline(events: TimelineEvent[]): { title: string; events:
   const up = events.filter(e => e.upcoming);
   if (up.length) groups.push({ title: 'قادم', events: up });
   for (const e of events.filter(x => !x.upcoming)) {
-    const [y, m] = e.date.split('-');
+    const [y, m] = (e.date ?? "").split('-');
     const title = `${MONTHS[Number(m) - 1]} ${y}`;
     const last = groups[groups.length - 1];
     if (last && last.title === title) last.events.push(e); else groups.push({ title, events: [e] });

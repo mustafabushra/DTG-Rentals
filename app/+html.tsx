@@ -106,7 +106,8 @@ export default function Root({ children }: PropsWithChildren) {
           /* خط النظام لكل النصوص والحقول. #root يرفع الأولوية فوق أصناف
              react-native-web الافتراضية، والأيقونات تحتفظ بخطها لأن
              fontFamily عندها نمط مباشر (inline) يتقدّم على هذه القاعدة. */
-          html, body { font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif; }
+          html, body { font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif; background: #F3F4F6; }
+          @media (prefers-color-scheme: dark) { html, body { background: #08121F; } }
           #root [dir], #root input, #root textarea, #root select, #root button {
             font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
           }

@@ -31,7 +31,7 @@ const EVENT_CFG: Record<CalendarEventType, { color: string; icon: string; label:
 function pad(n: number) { return String(n).padStart(2, '0'); }
 
 function formatArabicDate(iso: string) {
-  const [y, m, d] = iso.split('-');
+  const [y, m, d] = (iso ?? "").split('-');
   return `${Number(d)} ${ARABIC_MONTHS[Number(m) - 1]} ${y}`;
 }
 
@@ -249,7 +249,7 @@ export default function CalendarScreen() {
               <Text style={[styles.typeBadgeText, { color: cfg.color }]}>{cfg.label}</Text>
             </View>
             <Text style={[styles.eventDateText, { color: colors.textMuted }]}>
-              {showFullDate ? formatArabicDate(ev.date) : ev.date.split('-').reverse().join('/')}
+              {showFullDate ? formatArabicDate(ev.date) : (ev.date ?? "").split('-').reverse().join('/')}
             </Text>
           </View>
         </View>
@@ -533,15 +533,15 @@ export default function CalendarScreen() {
                     onPress={() => {
                       if (viewMode === 'monthly') {
                         setSelected(ev.date);
-                        setViewYear(Number(ev.date.split('-')[0]));
-                        setViewMonth(Number(ev.date.split('-')[1]) - 1);
+                        setViewYear(Number((ev.date ?? "").split('-')[0]));
+                        setViewMonth(Number((ev.date ?? "").split('-')[1]) - 1);
                       } else if (viewMode === 'weekly') {
                         setWeekStart(getWeekStart(ev.date));
                       } else {
-                        setViewYear(Number(ev.date.split('-')[0]));
+                        setViewYear(Number((ev.date ?? "").split('-')[0]));
                         setViewMode('monthly');
                         setSelected(ev.date);
-                        setViewMonth(Number(ev.date.split('-')[1]) - 1);
+                        setViewMonth(Number((ev.date ?? "").split('-')[1]) - 1);
                       }
                     }}
                   >
