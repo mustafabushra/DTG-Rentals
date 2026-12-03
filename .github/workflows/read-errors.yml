@@ -4,16 +4,21 @@ jobs:
   read:
     runs-on: ubuntu-latest
     steps:
-      - name: Measure collection sizes
+      - name: Find payment
         env: { RT: "${{ secrets.FIREBASE_TOKEN }}" }
         run: |
           AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
-          for c in owners properties units tenants contracts payments maintenance attachments fileChunks photos calendarEvents bookings expenses vouchers auditLogs notifications paymentRequests; do
-            curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
-              "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" \
-              -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$c\",\"allDescendants\":true}]}}" > /tmp/$c.json
-            n=$(jq '[.[] | select(.document)] | length' /tmp/$c.json); b=$(wc -c < /tmp/$c.json)
-            echo "SIZE $c docs=$n bytes=$b"
-          done
-          jq -r '.[].document | select(.) | "ATT \(.fields.name.stringValue // "-") uri=\((.fields.uri.stringValue // "")|length) chunks=\(.fields.chunks.integerValue // 0) type=\(.fields.entityType.stringValue // "-") exp=\(.fields.expiryDate.stringValue // "-")"' /tmp/attachments.json | head -80
-          jq -r '.[].document | select(.) | .fields | keys | join(",")' /tmp/attachments.json | sort | uniq -c | head
+          q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":true}]}}" > /tmp/$1.json; }
+          for c in payments contracts tenants units properties; do q $c; done
+          flat='[.[] | select(.document) | .document | (.fields | with_entries(.value = (.value | (.stringValue // .integerValue // .doubleValue // .booleanValue // (.mapValue.fields | if . then with_entries(.value=(.value|(.stringValue // .integerValue // .doubleValue))) else null end))))) + {id: (.name|split("/")|.[-1])}]'
+          for c in payments contracts tenants units properties; do jq "$flat" /tmp/$c.json > /tmp/$c.f.json; done
+          echo "=== payments 3000 or cheque 000005 ==="
+          jq -c '.[] | select((.amount|tonumber? // 0) == 3000 or ((.cheque.number // "") | test("0*5$"))) | {id, contractId, amount, status, dueDate, paidDate, installmentNumber, cheque, currency}' /tmp/payments.f.json
+          echo "=== AED contracts ==="
+          jq -c '.[] | select(.currency=="AED") | {id, unitId, tenantId, startDate, endDate, annualValue, installmentsCount, status}' /tmp/contracts.f.json
+          echo "=== AED payments not paid ==="
+          AED=$(jq -c '[.[] | select(.currency=="AED") | .id]' /tmp/contracts.f.json)
+          jq -c --argjson ids "$AED" '.[] | select(.contractId as $c | $ids | index($c)) | {id, contractId, amount, status, dueDate, paidDate, cheque}' /tmp/payments.f.json
+          echo "=== tenants ==="; jq -c '.[] | {id, name}' /tmp/tenants.f.json
+          echo "=== units ==="; jq -c '.[] | {id, number, propertyId}' /tmp/units.f.json
+          echo "=== props ==="; jq -c '.[] | {id, name, currency}' /tmp/properties.f.json
