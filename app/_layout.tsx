@@ -123,6 +123,10 @@ function StackContent() {
         </View>
       );
     }
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.background = colors.background;
+      document.body.style.background = colors.background;
+    }
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <View style={{ flex: 1 }}>{stack}</View>

@@ -107,7 +107,6 @@ export default function Root({ children }: PropsWithChildren) {
              react-native-web الافتراضية، والأيقونات تحتفظ بخطها لأن
              fontFamily عندها نمط مباشر (inline) يتقدّم على هذه القاعدة. */
           html, body { font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif; background: #F3F4F6; }
-          @media (prefers-color-scheme: dark) { html, body { background: #08121F; } }
           #root [dir], #root input, #root textarea, #root select, #root button {
             font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
           }
@@ -136,15 +135,14 @@ export default function Root({ children }: PropsWithChildren) {
             /* Disable double-tap zoom */
             touch-action: manipulation;
           }
-          /* Expo root div */
+          /* Expo root div — مثبّت على حواف الشاشة كاملة.
+             الآيفون من الشاشة الرئيسية: 100% و 100dvh يطلعون أقصر من الشاشة بارتفاع شريط الساعة،
+             فيرتفع الشريط السفلي ويبان فراغ تحته. position:fixed + inset:0 = الشاشة كلها بالضبط */
           #root, [data-reactroot] {
-            height: 100%;
-            /* الآيفون من الشاشة الرئيسية: 100% أقصر من الشاشة بارتفاع شريط الساعة،
-               فيبان شريط أبيض تحت. dvh = ارتفاع الشاشة الحقيقي */
-            height: 100dvh;
+            position: fixed;
+            top: 0; right: 0; bottom: 0; left: 0;
             display: flex;
             flex-direction: column;
-            /* Reset body's safe-area padding — handled by the app itself */
             padding: 0;
           }
           /* Remove any bottom space React Navigation tab bar leaves on web */
