@@ -1,20 +1,13 @@
 name: read-errors
 on: { push: { branches: [tmp-read-errors] } }
 jobs:
-  read:
+  run:
     runs-on: ubuntu-latest
     steps:
-      - name: Dump attachments
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq poppler-utils >/dev/null && pip install -q pillow
+      - name: Record Hakan cheques
         env: { RT: "${{ secrets.FIREBASE_TOKEN }}" }
         run: |
-          AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
-          q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":true}]}}" > /tmp/$1.json; }
-          q attachments; q fileChunks
-          jq -r '.[] | select(.document) | .document | "META \(.name|split("/")|.[-1]) | \(.fields.name.stringValue) | \(.fields.entityType.stringValue) \(.fields.entityId.stringValue) | chunks=\(.fields.chunks.integerValue // 0) | urilen=\((.fields.uri.stringValue // "")|length) | \(.fields.mimeType.stringValue // "")"' /tmp/attachments.json
-          for id in $(jq -r '.[] | select(.document) | .document | select(.fields.name.stringValue | test("هاكان")) | .name|split("/")|.[-1]' /tmp/attachments.json); do
-            uri=$(jq -r --arg id "$id" '.[] | select(.document) | .document | select((.name|split("/")|.[-1])==$id) | .fields.uri.stringValue // ""' /tmp/attachments.json)
-            if [ -z "$uri" ]; then
-              uri=$(jq -r --arg id "$id" '[.[] | select(.document) | .document | select(.fields.fileId.stringValue==$id)] | sort_by(.fields.index.integerValue|tonumber) | map(.fields.data.stringValue) | join("")' /tmp/fileChunks.json)
-            fi
-            echo "$uri" | fold -w 60000 | sed "s/^/B64 $id /"
-          done
+          export AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
+          python3 .tmpjob/hakan.py
