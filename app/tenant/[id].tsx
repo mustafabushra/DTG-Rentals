@@ -62,6 +62,11 @@ export default function TenantDetailScreen() {
   const year = today.slice(0, 4);
   const paidYear = list.filter(p => p.status === 'paid' && (p.paidDate ?? '').startsWith(year)).reduce((s, p) => s + p.amount, 0);
   const mainCur = list[0] ? cur(list[0]) : undefined;
+  // المدفوع لين الحين لكل عقد (ومجموعه لكل عملة)
+  const stmt = buildTenantStatement({ payments, contracts, units, properties } as any, id!, today);
+  const mainStmt = stmt.totals.find(t => t.currency === mainCur) ?? stmt.totals[0];
+  const paidMain = mainStmt?.paid ?? 0;
+  const mainStmtCur = mainStmt?.currency ?? mainCur;
 
   const active = tenantContracts.find(c => c.status === 'active');
   const unit = active ? units.find(u => u.id === active.unitId) : undefined;
@@ -139,12 +144,54 @@ export default function TenantDetailScreen() {
             {next && <Text style={[styles.statSub, { color: colors.textMuted }]}>{formatDate(next.dueDate)}</Text>}
           </TouchableOpacity>
           <View style={[styles.stat, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.statLbl, { color: colors.textMuted }]}>دفع في {year}</Text>
-            {paidYear > 0
-              ? <CurrencyText amount={paidYear} currency={mainCur} size={18} color={colors.success} />
+            <Text style={[styles.statLbl, { color: colors.textMuted }]}>دفع لين الحين</Text>
+            {paidMain > 0
+              ? <CurrencyText amount={paidMain} currency={mainStmtCur} size={18} color={colors.success} />
               : <Text style={[styles.statVal, { color: colors.textMuted }]}>ما دفع شي</Text>}
+            {stmt.totals.length > 1 && <Text style={[styles.statSub, { color: colors.textMuted }]}>+ عملة ثانية</Text>}
+            {stmt.totals.length <= 1 && paidYear > 0 && paidYear !== paidMain && <Text style={[styles.statSub, { color: colors.textMuted }]}>منها {paidYear.toLocaleString('en-US')} في {year}</Text>}
           </View>
         </View>
+
+        {/* المدفوع حسب العقد: المجموع فوق، وكل عقد لحاله */}
+        {stmt.contracts.length > 0 && (
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.title, { color: colors.text }]}>
+              {stmt.contracts.length > 1 ? `المدفوع في ${stmt.contracts.length} عقود` : 'المدفوع في العقد'}
+            </Text>
+            {stmt.totals.length > 0 && stmt.contracts.length > 1 && stmt.totals.map(t => (
+              <View key={t.currency} style={styles.paidTotalRow}>
+                <Text style={[styles.statLbl, { color: colors.textMuted }]}>المجموع</Text>
+                <CurrencyText amount={t.paid} currency={t.currency} size={18} color={colors.success} />
+              </View>
+            ))}
+            {stmt.contracts.map((c, i) => {
+              const total = c.paid + c.remainingTerm;
+              const pct = total > 0 ? Math.round((c.paid / total) * 100) : 0;
+              return (
+                <TouchableOpacity key={c.contractId} onPress={() => router.push(`/contract/${c.contractId}` as any)}
+                  style={[styles.paidRow, (i > 0 || stmt.contracts.length > 1) && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={[styles.paidPlace, { color: colors.text }]} numberOfLines={1}>{c.place || 'العقد'}</Text>
+                    <Text style={[styles.statSub, { color: colors.textMuted, textAlign: 'right' }]}>
+                      {formatDate(c.startDate)} — {formatDate(c.endDate)}{c.status === 'active' ? ' · ساري' : ''}
+                    </Text>
+                    <View style={[styles.paidBar, { backgroundColor: colors.surface }]}>
+                      <View style={{ width: `${pct}%`, backgroundColor: colors.success }} />
+                    </View>
+                  </View>
+                  <View style={{ alignItems: 'flex-start', gap: 2, minWidth: 92 }}>
+                    <CurrencyText amount={c.paid} currency={c.currency} size={15} color={colors.success} />
+                    <Text style={[styles.statSub, { color: c.remainingTerm > 0 ? colors.warning : colors.textMuted }]}>
+                      {c.remainingTerm > 0 ? `باقي ${c.remainingTerm.toLocaleString('en-US')}` : 'مسدّد كامل'}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-back" size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
 
         {/* التأمين: من آخر عقد له فيه تأمين */}
         {(() => {
@@ -273,6 +320,10 @@ const styles = StyleSheet.create({
   statVal: { fontSize: 15, fontWeight: '700' },
   statSub: { fontSize: 11 },
   title: { fontSize: 15, fontWeight: '600', textAlign: 'right' },
+  paidTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
+  paidRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },
+  paidPlace: { fontSize: 14, fontWeight: '600', textAlign: 'right' },
+  paidBar: { height: 6, borderRadius: 3, overflow: 'hidden', flexDirection: 'row-reverse' },
   strip: { gap: 6, paddingVertical: 2 },
   cell: { alignItems: 'center', gap: 3, minWidth: 46 },
   block: { width: 30, height: 30, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },

@@ -410,6 +410,32 @@ export default function ContractDetailScreen() {
           ))}
         </View>
 
+        {/* المدفوع لين الحين */}
+        {(() => {
+          const total = stats.paidAmount + stats.unsettled;
+          const pct = total > 0 ? Math.round((stats.paidAmount / total) * 100) : 0;
+          return (
+            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, gap: 10 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                <View style={{ gap: 2 }}>
+                  <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'right' }}>المدفوع لين الحين</Text>
+                  <CurrencyText amount={stats.paidAmount} currency={contract.currency} size={24} color={colors.success} />
+                </View>
+                <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>الباقي عليه</Text>
+                  <CurrencyText amount={stats.unsettled} currency={contract.currency} size={16} color={stats.unsettled > 0 ? colors.warning : colors.success} />
+                </View>
+              </View>
+              <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.surface, overflow: 'hidden', flexDirection: 'row-reverse' }}>
+                <View style={{ width: `${pct}%`, backgroundColor: colors.success }} />
+              </View>
+              <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'right' }}>
+                {stats.paid} {stats.paid === 1 ? 'قسط مدفوع' : 'أقساط مدفوعة'} من {contractPayments.length} · {pct}% من قيمة العقد
+              </Text>
+            </View>
+          );
+        })()}
+
         {/* Payment Schedule */}
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.cardHeader}>
