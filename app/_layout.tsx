@@ -16,6 +16,7 @@ import { onAuthChange } from '../lib/auth';
 import { useScreenSize } from '../hooks/useScreenSize';
 import { WebSidebar, WebDrawer } from '../components/navigation/WebSidebar';
 import { WebBottomBar, shouldShowBottomBar } from '../components/navigation/WebBottomBar';
+import { AiOrb } from '../components/ai/AiOrb';
 import * as Font from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -122,6 +123,7 @@ function StackContent() {
         <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.background }}>
           <WebSidebar />
           <View style={{ flex: 1 }}>{stack}</View>
+          <AiOrb />
         </View>
       );
     }
@@ -135,6 +137,7 @@ function StackContent() {
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <View style={{ flex: 1 }}>{stack}</View>
         <WebBottomBar />
+        <AiOrb />
         <WebDrawer />
       </View>
     );
