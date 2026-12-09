@@ -26,7 +26,8 @@ let firebaseState: null | false | { model: string } = null;
 let keyConfig: AssistantConfig | null | undefined;
 /** آخر نموذج نجح بالمفتاح — يُجرَّب أول */
 let KEY_MODEL: string | undefined;
-const KEY_FALLBACKS = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+/** مجرَّبة ديسمبر 2026: 3.5-flash يرد بسرعة، و3.8 وflash-latest يعلّقون وقت الزحمة */
+const KEY_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p, new Promise<null>(r => setTimeout(() => r(null), ms))]);
@@ -91,12 +92,12 @@ export async function askAI(args: { system: string; context: string; question: s
   }
   if (keyConfig?.apiKey && keyConfig.enabled !== false) {
     // النموذج المحفوظ ممكن يكون مزحوم (503) — نجرّب بدائل بالترتيب بدل ما نوقف
-    const models = [...new Set([KEY_MODEL, keyConfig.model, ...KEY_FALLBACKS].filter(Boolean) as string[])];
+    const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', keyConfig.model, ...KEY_FALLBACKS].filter(Boolean) as string[])];
     let lastMsg = 'المساعد مزحوم الحين. جرّب بعد دقيقة.';
     for (const model of models) {
       const res = await withTimeout(
         askAssistant({ config: { ...keyConfig, model }, system: args.system, context: args.context, question: args.question, history }),
-        40_000,
+        25_000,
       );
       if (!res) { lastMsg = 'المساعد تأخر في الرد. جرّب مرة ثانية.'; continue; }
       if (res.ok) { KEY_MODEL = model; return { ok: true, answer: res.answer, via: 'key' }; }
