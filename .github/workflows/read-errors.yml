@@ -14,8 +14,5 @@ jobs:
           K=$(curl -s -H "Authorization: Bearer $AT" "$B/orgs/main/settings/assistant" | jq -r .fields.apiKey.stringValue)
           echo "== keyinfo len ${#K} prefix ${K:0:4}"
           G=https://generativelanguage.googleapis.com/v1beta
-          echo "== list"; curl -s -H "x-goog-api-key: $K" "$G/models?pageSize=100" | jq -r '.error.message // ([.models[].name]|map(select(test("flash")))|join(" "))' | head -c 1500; echo
-          echo "== gen"; curl -s -X POST -H "x-goog-api-key: $K" -H 'content-type: application/json' "$G/models/gemini-3.8-flash:generateContent" -d '{"contents":[{"role":"user","parts":[{"text":"قل مرحبا"}]}]}' | jq -c '.error // .candidates[0].content.parts[0].text' | head -c 600; echo
-          echo "== cors"; curl -s -o /dev/null -D - -X OPTIONS -H "Origin: https://dtg-rentals.web.app" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type,x-goog-api-key" "$G/models/gemini-3.8-flash:generateContent" | grep -i "access-control\|HTTP/"
-          echo "== ail"; curl -s -X POST -H "Authorization: Bearer $AT" -H 'content-type: application/json' "https://firebasevertexai.googleapis.com/v1beta/projects/dtg-rentals/models/gemini-flash-latest:generateContent" -d '{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}' | head -c 400; echo
+          for m in gemini-3.8-flash gemini-flash-latest gemini-3.5-flash gemini-2.5-flash; do echo "== $m"; curl -s -m 40 -X POST -H "x-goog-api-key: $K" -H 'content-type: application/json' "$G/models/$m:generateContent" -d '{"contents":[{"role":"user","parts":[{"text":"قل مرحبا بكلمة"}]}]}' | jq -c '.error.message // .candidates[0].content.parts[0].text' | head -c 200; echo; done
           exit 0
