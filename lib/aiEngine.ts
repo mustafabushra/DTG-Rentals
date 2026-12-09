@@ -24,6 +24,13 @@ const FIREBASE_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
 // null = ما جرّبنا بعد، false = غير مفعّل (لا نعيد المحاولة كل سؤال)
 let firebaseState: null | false | { model: string } = null;
 let keyConfig: AssistantConfig | null | undefined;
+/** آخر نموذج نجح بالمفتاح — يُجرَّب أول */
+let KEY_MODEL: string | undefined;
+const KEY_FALLBACKS = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([p, new Promise<null>(r => setTimeout(() => r(null), ms))]);
+}
 
 function isNotEnabled(e: unknown): boolean {
   const s = String((e as any)?.code ?? '') + ' ' + String((e as any)?.message ?? e);
@@ -43,9 +50,9 @@ async function viaFirebase(system: string, context: string, question: string, hi
     ...history.map(t => ({ role: t.role, parts: [{ text: t.text }] })),
     { role: 'user',  parts: [{ text: question }] },
   ];
-  const models = firebaseState && typeof firebaseState === 'object' ? [firebaseState.model] : FIREBASE_MODELS;
+  const fbModels = firebaseState && typeof firebaseState === 'object' ? [firebaseState.model] : FIREBASE_MODELS;
   let last: unknown;
-  for (const model of models) {
+  for (const model of fbModels) {
     try {
       const m = getGenerativeModel(ai, {
         model,
@@ -70,10 +77,11 @@ export async function askAI(args: { system: string; context: string; question: s
 
   if (firebaseState !== false) {
     try {
-      const answer = await viaFirebase(args.system, args.context, args.question, history);
+      const answer = await withTimeout(viaFirebase(args.system, args.context, args.question, history), 25_000);
+      if (answer === null) throw new Error('TIMEOUT');
       return { ok: true, answer, via: 'firebase' };
     } catch (e) {
-      if (isNotEnabled(e)) firebaseState = false;
+      if (isNotEnabled(e) || String((e as any)?.message) === 'TIMEOUT') firebaseState = false;
       else console.warn('[ai] firebase', e);
     }
   }
@@ -82,8 +90,21 @@ export async function askAI(args: { system: string; context: string; question: s
     try { keyConfig = await loadAssistantConfig(getActiveOrgId()); } catch { keyConfig = null; }
   }
   if (keyConfig?.apiKey && keyConfig.enabled !== false) {
-    const res = await askAssistant({ config: keyConfig, system: args.system, context: args.context, question: args.question, history });
-    return res.ok ? { ok: true, answer: res.answer, via: 'key' } : { ok: false, code: 'ERROR', message: res.message };
+    // النموذج المحفوظ ممكن يكون مزحوم (503) — نجرّب بدائل بالترتيب بدل ما نوقف
+    const models = [...new Set([KEY_MODEL, keyConfig.model, ...KEY_FALLBACKS].filter(Boolean) as string[])];
+    let lastMsg = 'المساعد مزحوم الحين. جرّب بعد دقيقة.';
+    for (const model of models) {
+      const res = await withTimeout(
+        askAssistant({ config: { ...keyConfig, model }, system: args.system, context: args.context, question: args.question, history }),
+        40_000,
+      );
+      if (!res) { lastMsg = 'المساعد تأخر في الرد. جرّب مرة ثانية.'; continue; }
+      if (res.ok) { KEY_MODEL = model; return { ok: true, answer: res.answer, via: 'key' }; }
+      // خطأ في المفتاح أو الصلاحية: ما ينفع نجرّب نموذج ثاني
+      if (/HTTP_(400|401|403)|NO_KEY/.test(res.code)) return { ok: false, code: 'ERROR', message: res.message };
+      lastMsg = res.code === 'NETWORK' ? 'المساعد مزحوم الحين. جرّب بعد دقيقة.' : res.message;
+    }
+    return { ok: false, code: 'ERROR', message: lastMsg };
   }
 
   if (firebaseState === false) {
