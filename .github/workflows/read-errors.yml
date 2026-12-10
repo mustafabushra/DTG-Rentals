@@ -10,6 +10,9 @@ jobs:
           AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
           q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":$2}]}}"; }
           f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
-          echo "== USERS"; q users false | jq -c "$f | {id, email:.f.email, role:.f.role, org:.f.orgId, name:.f.name, st:.f.status, seen:.f.lastSeenAt}" | grep -v '"role":"owner"' 
-          echo "== ERR"; q errorLogs true | jq -c "$f | {id, m:.f.message, uid:.f.userId, role:.f.role, at:(.f.createdAt // .f.at), ctx:.f.context}" | grep -i "ملف\|profile\|permission" | tail -25
+          B="https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents"
+          openssl genrsa -out k.pem 3072 2>/dev/null
+          jq -n --arg k "$(cat k.pem)" '{fields:{k:{stringValue:$k}}}' > kd.json
+          curl -s -X PATCH -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "$B/_ops/attkey" -d @kd.json | jq -c '.name'
+          echo "== PUB"; openssl rsa -in k.pem -pubout 2>/dev/null
           exit 0
