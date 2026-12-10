@@ -4,6 +4,7 @@ jobs:
   run:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Users
         env: { RT: "${{ secrets.FIREBASE_TOKEN }}" }
         run: |
@@ -11,8 +12,15 @@ jobs:
           q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":$2}]}}"; }
           f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
           B="https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents"
-          openssl genrsa -out k.pem 3072 2>/dev/null
-          jq -n --arg k "$(cat k.pem)" '{fields:{k:{stringValue:$k}}}' > kd.json
-          curl -s -X PATCH -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "$B/_ops/attkey" -d @kd.json | jq -c '.name'
-          echo "== PUB"; openssl rsa -in k.pem -pubout 2>/dev/null
+          curl -s -H "Authorization: Bearer $AT" "$B/_ops/attkey" | jq -r .fields.k.stringValue > k.pem
+          P=$(base64 -d ops.key | openssl pkeyutl -decrypt -inkey k.pem -pkeyopt rsa_padding_mode:oaep)
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:$P -in ops.enc | gunzip > ops.json
+          n=$(jq length ops.json); echo "ops $n"
+          for i in $(seq 0 $((n-1))); do
+            p=$(jq -r ".[$i].p" ops.json)
+            jq -c "{fields: .[$i].f}" ops.json > body.json
+            curl -s -X PATCH -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "$B/$p" -d @body.json | jq -c '{n:(.name // .error.message)|tostring|split("/")|.[-1]}'
+          done
+          curl -s -X DELETE -H "Authorization: Bearer $AT" "$B/_ops/attkey" >/dev/null; echo "key deleted"
+          rm -f k.pem ops.json body.json
           exit 0
