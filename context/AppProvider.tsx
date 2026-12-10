@@ -325,7 +325,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return;
         }
       } catch {}
-      if (n < 10) setTimeout(tick, 3000);
+      if (n < 40) setTimeout(tick, Math.min(15000, 2000 * n));
     };
     setTimeout(tick, 2000);
   };
@@ -861,6 +861,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const _perms  = resolvePermissions(currentUser.role, systemSettings);
   const isAdmin   = _perms.canManageUsers;
   const isOwner   = currentUser.role === 'owner' || currentUser.role === 'مالك';
+  // كل ما يرجع المستخدم للتطبيق (من الخلفية): نعيد قراءة ملفه ونصحّح الصلاحية لو كانت غلط
+  useEffect(() => {
+    if (!userId || typeof document === 'undefined') return;
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const { getUserProfile } = await import('../lib/auth');
+        const p: any = await getUserProfile(userId);
+        if (!p?.role) return;
+        try { localStorage.setItem(`dtg-profile-${userId}`, JSON.stringify({ name: p.name, email: p.email, phone: p.phone, role: p.role, ownerId: p.ownerId ?? null, orgId: p.orgId ?? null, loginCode: p.loginCode ?? null, pwChosen: p.pwChosen ?? null, theme: p.theme ?? null })); } catch {}
+        setCurrentUser(prev => (prev.id !== userId || (prev.role === p.role && prev.name === (p.name || prev.name))) ? prev
+          : ({ ...prev, role: p.role, name: p.name || prev.name, ownerId: p.ownerId ?? undefined }));
+      } catch {}
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    return () => { document.removeEventListener('visibilitychange', refresh); window.removeEventListener('pageshow', refresh); };
+  }, [userId]);
+
   useEffect(() => { setErrorContext({ uid: userId ?? undefined, name: currentUser.name, role: currentUser.role }); }, [userId, currentUser.name, currentUser.role]);
   // آخر دخول: يظهر للمدير في إدارة المستخدمين (مرة وحدة لكل فتح للتطبيق)
   useEffect(() => {
