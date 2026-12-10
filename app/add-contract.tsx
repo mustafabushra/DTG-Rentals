@@ -13,6 +13,7 @@ import { FormContainer } from '../components/ui/FormContainer';
 import { AlertModal } from '../components/ui/Modal';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { COUNTRY_CURRENCY_OPTIONS, getCurrency } from '../utils/currency';
+import { REGISTRATION, USAGE_LABEL, suggestSystem, cleanRegistration } from '../domain/services/RegistrationService';
 import { DepositService, cleanDeposit } from '../domain/services/DepositService';
 
 export default function AddContractScreen() {
@@ -24,6 +25,7 @@ export default function AddContractScreen() {
     unitId: '', tenantId: '', startDate: '', endDate: '',
     annualValue: '', installmentsCount: '', notes: '', currency: '',
     deposit: '', depositReceived: 'yes', depositSource: 'transfer',
+    usage: 'residential', regNumber: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -34,6 +36,7 @@ export default function AddContractScreen() {
   const selectedProperty = selectedUnit ? properties.find(p => p.id === selectedUnit.propertyId) : null;
   const effectiveCurrency = form.currency || selectedProperty?.currency || systemSettings?.currency || 'SAR';
   const currencyMeta = getCurrency(effectiveCurrency);
+  const regSystem = suggestSystem(effectiveCurrency, [selectedProperty?.name, selectedProperty?.location, (selectedProperty as any)?.city, (selectedProperty as any)?.address].filter(Boolean).join(' '));
 
   // التأمين: لو المستأجر السابق على نفس الوحدة تأمينه لسا عندنا، ممكن ينتقل للجديد
   // (الجديد يدفع للقديم مباشرة، والمبلغ يبقى عندنا)
@@ -81,6 +84,8 @@ export default function AddContractScreen() {
       status:           'active',
       currency:         effectiveCurrency,
       notes:            form.notes.trim() || undefined,
+      usage:            form.usage as any,
+      registration:     cleanRegistration({ system: regSystem, number: form.regNumber }) ?? undefined,
       deposit:          transfer?.ok
         ? cleanDeposit(transfer.value.newDeposit) ?? undefined
         : (() => { const r = DepositService.fromForm(form.deposit, form.depositReceived === 'yes'); return r.ok && r.value ? cleanDeposit(r.value) : undefined; })(),
@@ -192,6 +197,10 @@ export default function AddContractScreen() {
             <FormSelect label="استلمت التأمين؟" value={form.depositReceived} onSelect={set('depositReceived')}
               options={[{ label: 'إيه، استلمته', value: 'yes' }, { label: 'لا، لسا', value: 'no' }]} />
           )}
+          <FormSelect label="نوع العقد" value={form.usage} onSelect={set('usage')}
+            options={(['residential', 'commercial'] as const).map(v => ({ label: USAGE_LABEL[v], value: v }))} />
+          <FormInput label={`${REGISTRATION[regSystem].numberLabel} (اختياري)`} value={form.regNumber} onChangeText={set('regNumber')}
+            icon="document-text-outline" placeholder={regSystem === 'ejar' ? 'مثال: 10795067317' : ''} />
           <FormInput label="ملاحظات (اختياري)" value={form.notes} onChangeText={set('notes')} placeholder="أي ملاحظات إضافية..." multiline numberOfLines={3} icon="document-text-outline" />
         </ScrollView>
       </FormContainer>

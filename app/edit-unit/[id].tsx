@@ -45,6 +45,7 @@ export default function EditUnitScreen() {
     description: unit?.description || '', ownerId: unit?.ownerId || '',
     rentalModel: (unit?.rentalModel || 'lease') as RentalModel,
     nightlyRate: unit?.nightlyRate?.toString() || '',
+    meterElec: (unit as any)?.meters?.electricity || '', meterWater: (unit as any)?.meters?.water || '', meterGas: (unit as any)?.meters?.gas || '',
   });
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>(unit?.features || []);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -62,6 +63,7 @@ export default function EditUnitScreen() {
         ownerId: unit.ownerId || '',
         rentalModel: (unit.rentalModel || 'lease') as RentalModel,
         nightlyRate: unit.nightlyRate?.toString() || '',
+        meterElec: (unit as any).meters?.electricity || '', meterWater: (unit as any).meters?.water || '', meterGas: (unit as any).meters?.gas || '',
       });
       setSelectedFeatures(unit.features || []);
     }
@@ -105,7 +107,14 @@ export default function EditUnitScreen() {
       ownerId: form.ownerId || undefined,
       rentalModel: form.rentalModel,
       nightlyRate: isNightly ? Number(form.nightlyRate) : undefined,
-    });
+      meters: (() => {
+        const m: Record<string, string> = {};
+        if (form.meterElec.trim()) m.electricity = form.meterElec.trim();
+        if (form.meterWater.trim()) m.water = form.meterWater.trim();
+        if (form.meterGas.trim()) m.gas = form.meterGas.trim();
+        return Object.keys(m).length ? m : undefined;
+      })(),
+    } as any);
     router.back();
   };
 
@@ -204,6 +213,9 @@ export default function EditUnitScreen() {
           حدّد مالكاً مختلفاً إذا كانت هذه الوحدة (وإيجارها) تخص شخصاً غير مالك العقار. يُحدّث العقود والدفعات تلقائياً.
         </Text>
 
+        <FormInput label="رقم عداد الكهرباء (اختياري)" value={form.meterElec} onChangeText={set('meterElec')} icon="flash-outline" />
+        <FormInput label="رقم عداد المياه (اختياري)" value={form.meterWater} onChangeText={set('meterWater')} icon="water-outline" />
+        <FormInput label="رقم عداد الغاز (اختياري)" value={form.meterGas} onChangeText={set('meterGas')} icon="flame-outline" />
         <FormInput label="الوصف" value={form.description} onChangeText={set('description')} multiline numberOfLines={3} icon="document-text-outline" />
 
         <View style={styles.featuresSection}>

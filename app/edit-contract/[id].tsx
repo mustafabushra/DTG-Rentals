@@ -15,14 +15,18 @@ import { ConfirmModal, AlertModal } from '../../components/ui/Modal';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { COUNTRY_CURRENCY_OPTIONS, getCurrency } from '../../utils/currency';
 import { DepositService, cleanDeposit } from '../../domain/services/DepositService';
+import { REGISTRATION, USAGE_LABEL, suggestSystem, cleanRegistration, paymentCycleLabel, type RegistrationSystem } from '../../domain/services/RegistrationService';
 
 export default function EditContractScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { contracts, updateContract } = useApp();
+  const { contracts, updateContract, units, properties } = useApp();
 
   const contract = contracts.find(c => c.id === id);
+  const unit = units.find(u => u.id === contract?.unitId);
+  const property = properties.find(p => p.id === (unit?.propertyId ?? (contract as any)?.propertyId));
+  const location = [property?.name, property?.location, property?.city, property?.address].filter(Boolean).join(' ');
 
   const [form, setForm] = useState({
     startDate: contract?.startDate || '',
@@ -34,6 +38,10 @@ export default function EditContractScreen() {
     currency: contract?.currency || 'SAR',
     deposit: contract?.deposit?.amount ? String(contract.deposit.amount) : '',
     depositReceived: contract?.deposit && contract.deposit.status !== 'pending' ? 'yes' : (contract?.deposit ? 'no' : 'yes'),
+    usage: (contract as any)?.usage ?? 'residential',
+    regSystem: ((contract as any)?.registration?.system ?? '') as RegistrationSystem | '',
+    regNumber: (contract as any)?.registration?.number ?? '',
+    regDate: (contract as any)?.registration?.date ?? '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -53,6 +61,10 @@ export default function EditContractScreen() {
         currency: contract.currency || 'SAR',
         deposit: contract.deposit?.amount ? String(contract.deposit.amount) : '',
         depositReceived: contract.deposit && contract.deposit.status !== 'pending' ? 'yes' : (contract.deposit ? 'no' : 'yes'),
+        usage: (contract as any).usage ?? 'residential',
+        regSystem: ((contract as any).registration?.system ?? '') as RegistrationSystem | '',
+        regNumber: (contract as any).registration?.number ?? '',
+        regDate: (contract as any).registration?.date ?? '',
       });
     }
   }, [contract?.id]);
@@ -103,6 +115,8 @@ export default function EditContractScreen() {
       status: form.status as any,
       notes: form.notes.trim() || undefined,
       currency: form.currency,
+      usage: form.usage as any,
+      registration: cleanRegistration({ system: (form.regSystem || suggestSystem(form.currency, location)) as RegistrationSystem, number: form.regNumber, date: form.regDate }),
       deposit: (() => { const r = DepositService.fromForm(form.deposit, form.depositReceived === 'yes', contract.deposit ?? undefined); return r.ok ? cleanDeposit(r.value) : contract.deposit ?? null; })(),
     };
 
@@ -162,6 +176,18 @@ export default function EditContractScreen() {
           <FormSelect label="استلمت التأمين؟" value={form.depositReceived} onSelect={set('depositReceived')}
             options={[{ label: 'إيه، استلمته', value: 'yes' }, { label: 'لا، لسا', value: 'no' }]} />
         )}
+        <View style={[styles.regBox, { borderColor: colors.border, backgroundColor: colors.card }]}>
+          <Text style={[styles.regTitle, { color: colors.text }]}>التوثيق الرسمي</Text>
+          <FormSelect label="نوع العقد" value={form.usage} onSelect={set('usage')}
+            options={(['residential', 'commercial'] as const).map(v => ({ label: USAGE_LABEL[v], value: v }))} />
+          <FormSelect label="جهة التوثيق" value={form.regSystem || suggestSystem(form.currency, location)} onSelect={set('regSystem')}
+            options={(Object.keys(REGISTRATION) as RegistrationSystem[]).map(k => ({ label: REGISTRATION[k].name, value: k }))} />
+          <FormInput label={`${REGISTRATION[(form.regSystem || suggestSystem(form.currency, location)) as RegistrationSystem].numberLabel} (اختياري)`}
+            value={form.regNumber} onChangeText={set('regNumber')} icon="document-text-outline" placeholder="مثال: 10795067317" />
+          <FormDatePicker label="تاريخ التوثيق (اختياري)" value={form.regDate} onChange={set('regDate')} />
+          <Text style={{ color: colors.textMuted, fontSize: 12 }}>دورة السداد: {paymentCycleLabel(Number(form.installmentsCount))}</Text>
+        </View>
+
         <FormInput label="ملاحظات (اختياري)" value={form.notes} onChangeText={set('notes')} multiline numberOfLines={3} icon="document-text-outline" />
       </ScrollView></FormContainer>
 
@@ -186,6 +212,8 @@ export default function EditContractScreen() {
 }
 
 const styles = StyleSheet.create({
+  regBox: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 10 },
+  regTitle: { fontSize: 15, fontWeight: '700' },
   container: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

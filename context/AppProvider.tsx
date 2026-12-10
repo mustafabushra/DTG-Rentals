@@ -307,7 +307,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [cities, setCities] = useState<City[]>([]);
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   useEffect(() => { applyFxOverrides(systemSettings.fxRates); }, [systemSettings.fxRates]);
-  const [theme, setThemeState]            = useState<ThemeMode>('system');
+  // الفاتح هو الأساسي للكل؛ اختيار المستخدم يتحفظ في ملفه (ويتخزن محلياً عشان يطبّق من أول لحظة)
+  const [theme, setThemeState]            = useState<ThemeMode>(() => {
+    try {
+      const t = typeof localStorage !== 'undefined' ? localStorage.getItem('dtg-theme') : null;
+      if (t === 'light' || t === 'dark' || t === 'system') return t;
+    } catch {}
+    return 'light';
+  });
   const systemScheme = useColorScheme();
   const resolvedScheme: 'light' | 'dark' = theme === 'system' ? (systemScheme ?? 'light') : theme;
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>({
@@ -393,7 +400,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
         if (profile?.theme) {
           setThemeState(profile.theme as ThemeMode);
+          try { localStorage.setItem('dtg-theme', profile.theme); } catch {}
           try { Appearance.setColorScheme(profile.theme === 'system' ? null : profile.theme); } catch {}
+        } else {
+          // ما اختار شي: الفاتح (حتى لو الجهاز عليه اختيار مستخدم ثاني)
+          setThemeState('light');
+          try { localStorage.removeItem('dtg-theme'); } catch {}
         }
         if (profile?.notificationPrefs) {
           setNotificationPrefs(prev => ({ ...prev, ...profile.notificationPrefs }));
@@ -2707,6 +2719,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setTheme = (t: ThemeMode) => {
     setThemeState(t);
     try { Appearance.setColorScheme(t === 'system' ? null : t); } catch {}
+    try { localStorage.setItem('dtg-theme', t); } catch {}
     // حفظ في Firestore
     if (userId) {
       import('../lib/auth').then(({ updateUserProfile }) =>

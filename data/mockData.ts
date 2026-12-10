@@ -112,6 +112,8 @@ export interface Unit {
   rentalModel?: RentalModel;
   nightlyRate?: number;      // سعر الليلة (بعملة الوحدة) للوحدات nightly
   titleDeed?: import('../domain/models').TitleDeed;  // سند الملكية والملاك بحصصهم
+  /** أرقام العدادات (بنفس خانات إيجار) */
+  meters?: { electricity?: string; water?: string; gas?: string };
 }
 
 // حجز بيت المصيف — سجل إقامة قصير الأجل مقابل وحدة nightly.
@@ -170,6 +172,10 @@ export interface Contract {
   /** التأمين (مبلغ الضمان) — مو دخل، يرجع للمستأجر عند الخروج */
   deposit?: import('../domain/services/DepositService').Deposit | null;
   handover?: import('../domain/services/HandoverService').Handover | null;
+  /** سكني / تجاري (بنفس تقسيم إيجار) */
+  usage?: import('../domain/services/RegistrationService').ContractUsage;
+  /** التوثيق الرسمي: إيجار، إيجاري، توثيق، تصديق البلدية، الشهر العقاري */
+  registration?: import('../domain/services/RegistrationService').ContractRegistration | null;
 }
 
 export interface Payment {

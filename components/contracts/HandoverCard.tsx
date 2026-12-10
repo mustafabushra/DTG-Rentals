@@ -18,7 +18,7 @@ import {
 const today = () => new Date().toISOString().slice(0, 10);
 
 type Props = {
-  contract: { id: string; startDate?: string; handover?: Handover | null };
+  contract: { id: string; startDate?: string; handover?: Handover | null; registration?: { system?: string; number?: string } | null };
   canWrite: boolean;
   onSave: (handover: Handover | null) => Promise<{ ok: boolean; error?: string }>;
 };
@@ -43,7 +43,7 @@ export function HandoverCard({ contract, canWrite, onSave }: Props) {
     if (!open) return;
     setError(null);
     setReceived(h?.receivedDate ?? contract.startDate ?? today());
-    setEjarNo(h?.ejarContractNo ?? '');
+    setEjarNo(h?.ejarContractNo ?? (contract.registration?.system === 'ejar' ? contract.registration?.number ?? '' : ''));
     setDeadline(h?.formDeadline ?? '');
     setSubmitted(h?.formSubmitted ?? false);
     setCondition(h?.condition ?? 'good');

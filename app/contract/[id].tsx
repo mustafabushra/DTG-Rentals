@@ -23,6 +23,7 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 import { CURRENCIES, getCurrency } from '../../utils/currency';
 import { DepositCard } from '../../components/contracts/DepositCard';
 import { HandoverCard } from '../../components/contracts/HandoverCard';
+import { RegistrationCard } from '../../components/contracts/RegistrationCard';
 
 const statusColors: Record<string, string> = {
   active:     '#079455',
@@ -498,6 +499,13 @@ export default function ContractDetailScreen() {
           contract={contract}
           canWrite={canWrite}
           onSave={deposit => updateContract(id!, { deposit } as any)}
+        />
+
+        {/* التوثيق الرسمي (إيجار / إيجاري / ...) */}
+        <RegistrationCard
+          contract={contract as any}
+          location={(() => { const u = units.find(x => x.id === contract.unitId); const p = properties.find(x => x.id === (u?.propertyId ?? (contract as any).propertyId)); return [p?.name, p?.location, (p as any)?.city, (p as any)?.address].filter(Boolean).join(' '); })()}
+          canWrite={canWrite}
         />
 
         {/* استلام الوحدة */}
