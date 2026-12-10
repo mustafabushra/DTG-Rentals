@@ -29,6 +29,7 @@ import { useSmartNotifications } from '../../hooks/useSmartNotifications';
 import { useRequests } from '../../context/RequestsProvider';
 import { useErrorLogs } from '../../hooks/useErrorLogs';
 import { AttentionList, type AttentionItem } from '../../components/dashboard/AttentionList';
+import { HandoverService } from '../../domain/services/HandoverService';
 import { DepositService } from '../../domain/services/DepositService';
 import { ChequeService } from '../../domain/services/ChequeService';
 
@@ -572,6 +573,19 @@ export default function DashboardScreen() {
         detail: `${first.tenantName} — ${when}`,
         amount: toDeposit.reduce((s, r) => s + r.amount, 0),
         route: '/cheques',
+      });
+    }
+    const handoverDue = contracts.filter(c => HandoverService.needsAttention((c as any).handover, todayIso));
+    if (handoverDue.length) {
+      const c0 = handoverDue[0] as any;
+      const st = HandoverService.state(c0.handover, todayIso);
+      const left = st.kind === 'due' ? st.daysLeft : 0;
+      items.push({
+        key: 'handover', tone: 'danger', icon: 'key-outline',
+        title: `${handoverDue.length} ${handoverDue.length === 1 ? 'نموذج استلام وحدة' : 'نماذج استلام وحدات'} في إيجار ما تعبّى`,
+        detail: `${tenants.find(t => t.id === c0.tenantId)?.name ?? "مستأجر"} — ${left === 0 ? 'المهلة تنتهي اليوم' : `باقي ${left} ${left === 1 ? 'يوم' : 'أيام'}`}`,
+        count: handoverDue.length,
+        route: handoverDue.length === 1 ? `/contract/${c0.id}` : '/(tabs)/contracts',
       });
     }
     const depositDue = contracts.filter(c => DepositService.needsSettlement(c as any, todayIso));

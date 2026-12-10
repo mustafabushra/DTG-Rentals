@@ -22,6 +22,7 @@ import { isAdminRole } from '../../utils/roleUtils';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { CURRENCIES, getCurrency } from '../../utils/currency';
 import { DepositCard } from '../../components/contracts/DepositCard';
+import { HandoverCard } from '../../components/contracts/HandoverCard';
 
 const statusColors: Record<string, string> = {
   active:     '#079455',
@@ -488,6 +489,13 @@ export default function ContractDetailScreen() {
           onSave={deposit => updateContract(id!, { deposit } as any)}
         />
 
+        {/* استلام الوحدة */}
+        <HandoverCard
+          contract={contract as any}
+          canWrite={canWrite}
+          onSave={handover => updateContract(id!, { handover } as any)}
+        />
+
         {/* Notes */}
         {contract.notes && (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -498,7 +506,7 @@ export default function ContractDetailScreen() {
 
         {/* Attachments */}
         <View style={styles.card}>
-          <AttachmentPanel entityType="contract" entityId={id!} />
+          <AttachmentPanel entityType="contract" entityId={id!} hideCategory="handover" />
         </View>
 
         {canDelete && (

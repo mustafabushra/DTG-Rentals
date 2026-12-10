@@ -17,7 +17,7 @@ export type UnitStructure     = 'single' | 'multi';
 export type PaymentMethod     = 'bank_transfer' | 'cash' | 'check' | 'transfer';
 export type MaintenancePriority = 'urgent' | 'high' | 'medium' | 'low';
 export type FileCategory      = 'contract' | 'id' | 'invoice' | 'permit' | 'property' | 'payment' | 'maintenance' | 'other'
-  | 'ejari' | 'insurance' | 'civil_defense' | 'deed';
+  | 'ejari' | 'insurance' | 'civil_defense' | 'deed' | 'handover';
 export type AuditAction       = 'create' | 'update' | 'delete' | 'payment' | 'add' | 'edit';
 
 // ─── Core Entities ────────────────────────────────────────────────────────────

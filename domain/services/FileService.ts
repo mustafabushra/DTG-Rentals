@@ -133,6 +133,7 @@ export const FileService = {
       insurance:     'تأمين المبنى',
       civil_defense: 'الدفاع المدني',
       deed:          'صك / سند ملكية',
+      handover:      'صور استلام الوحدة',
     };
     return map[category] ?? 'أخرى';
   },

@@ -179,6 +179,7 @@ const CATEGORIES: { value: FileCategory; label: string }[] = [
   { value: 'insurance',     label: 'تأمين المبنى' },
   { value: 'civil_defense', label: 'الدفاع المدني' },
   { value: 'deed',          label: 'صك / سند ملكية' },
+  { value: 'handover',      label: 'صور استلام الوحدة' },
   { value: 'contract',    label: 'عقد'    },
   { value: 'id',          label: 'هوية'   },
   { value: 'property',    label: 'عقار'   },
@@ -206,15 +207,23 @@ type PendingFile = {
 interface AttachmentPanelProps {
   entityType: string;
   entityId:   string;
+  /** يعرض نوع واحد بس، والملف الجديد ياخذ هالنوع تلقائياً */
+  onlyCategory?: FileCategory;
+  /** يخفي نوع معيّن (معروض في مكان ثاني) */
+  hideCategory?: FileCategory;
+  title?: string;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function AttachmentPanel({ entityType, entityId }: AttachmentPanelProps) {
+export function AttachmentPanel({ entityType, entityId, onlyCategory, hideCategory, title }: AttachmentPanelProps) {
   const { colors } = useAppTheme();
 
-  const { attachments, add, remove, update, formatSize, expiryColor } =
-    useAttachments(entityType, entityId);
+  const all = useAttachments(entityType, entityId);
+  const { add, remove, update, formatSize, expiryColor } = all;
+  const attachments = all.attachments.filter(a =>
+    (!onlyCategory || a.category === onlyCategory) && (!hideCategory || a.category !== hideCategory));
+  const defaultCategory: FileCategory = onlyCategory ?? 'other';
   const { canWrite } = useApp();
   const [editing, setEditing] = useState<Attachment | null>(null);
   const [editCat, setEditCat] = useState<FileCategory>('other');
@@ -226,7 +235,7 @@ export function AttachmentPanel({ entityType, entityId }: AttachmentPanelProps) 
   const [deleteTarget,    setDeleteTarget]    = useState<Attachment | null>(null);
   const [pending,         setPending]         = useState<PendingFile | null>(null);
   const [customName,      setCustomName]      = useState('');
-  const [category,        setCategory]        = useState<FileCategory>('other');
+  const [category,        setCategory]        = useState<FileCategory>(defaultCategory);
   const [expiry,          setExpiry]          = useState('');
   const [notes,           setNotes]           = useState('');
   const [error,           setError]           = useState<string | null>(null);
@@ -320,7 +329,7 @@ export function AttachmentPanel({ entityType, entityId }: AttachmentPanelProps) 
     setCustomName('');
     setExpiry('');
     setNotes('');
-    setCategory('other');
+    setCategory(defaultCategory);
     setError(null);
   };
 
@@ -347,7 +356,7 @@ export function AttachmentPanel({ entityType, entityId }: AttachmentPanelProps) 
       {/* ── Header ── */}
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>
-          المرفقات {attachments.length > 0 ? `(${attachments.length})` : ''}
+          {title ?? 'المرفقات'} {attachments.length > 0 ? `(${attachments.length})` : ''}
         </Text>
         <Button
           label="إضافة مرفق"

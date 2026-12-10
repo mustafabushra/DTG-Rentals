@@ -169,6 +169,7 @@ export interface Contract {
   previousEndDate?: string;     // نهاية الفترة السابقة قبل التجديد
   /** التأمين (مبلغ الضمان) — مو دخل، يرجع للمستأجر عند الخروج */
   deposit?: import('../domain/services/DepositService').Deposit | null;
+  handover?: import('../domain/services/HandoverService').Handover | null;
 }
 
 export interface Payment {
