@@ -104,11 +104,18 @@ export function HandoverCard({ contract, canWrite, onSave }: Props) {
           <Text style={{ color: colors.textMuted, fontSize: 13 }}>
             سجّل متى استلم المستأجر الوحدة، ومهلة نموذج الاستلام في إيجار، عشان يجيك تنبيه قبل ما تنتهي.
           </Text>
-          {canWrite && (
+          {canWrite ? (
             <TouchableOpacity onPress={() => setOpen(true)} style={[styles.action, { backgroundColor: colors.primary }]}>
               <Ionicons name="key-outline" size={16} color={colors.textInverse} />
               <Text style={[styles.actionText, { color: colors.textInverse }]}>تسجيل الاستلام</Text>
             </TouchableOpacity>
+          ) : (
+            <View style={[styles.alert, { backgroundColor: colors.surface }]}>
+              <Ionicons name="lock-closed-outline" size={16} color={colors.textMuted} />
+              <Text style={{ color: colors.textMuted, fontSize: 13, flex: 1 }}>
+                حسابك الحالي للعرض بس، أو أنت في وضع معاينة المالك. التسجيل يكون من حساب المدير.
+              </Text>
+            </View>
           )}
         </View>
       ) : (
