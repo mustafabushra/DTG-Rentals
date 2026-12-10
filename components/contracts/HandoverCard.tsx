@@ -130,7 +130,11 @@ export function HandoverCard({ contract, canWrite, onSave }: Props) {
             valueColor={h.condition === 'issues' ? colors.warning : colors.success}
             colors={colors}
           />
-          {!!h.notes && <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 21 }}>{h.notes}</Text>}
+          {!!h.notes && (
+            <View style={[styles.noteBox, { backgroundColor: colors.surface }]}>
+              <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 21 }}>{h.notes}</Text>
+            </View>
+          )}
 
           {urgent && (
             <View style={[styles.alert, { backgroundColor: colors.dangerSubtle }]}>
@@ -160,7 +164,7 @@ export function HandoverCard({ contract, canWrite, onSave }: Props) {
 
       {/* صور حالة الوحدة — مرفقات العقد من نوع "صور استلام الوحدة" */}
       <View style={[styles.photos, { borderTopColor: colors.border }]}>
-        <AttachmentPanel entityType="contract" entityId={contract.id} onlyCategory="handover" title="صور حالة الوحدة" />
+        <AttachmentPanel entityType="contract" entityId={contract.id} onlyCategory="handover" title="صور حالة الوحدة" compact addLabel="إضافة صور حالة الوحدة" />
       </View>
 
       <Modal
@@ -220,16 +224,17 @@ function Row({ label, value, colors, valueColor }: { label: string; value: strin
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 14, padding: 16, gap: 8 },
+  card: { marginHorizontal: 16, marginBottom: 8, borderWidth: 1, borderRadius: 12, padding: 14, gap: 8 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 16, fontWeight: '600' },
+  title: { fontSize: 15, fontWeight: '700' },
   chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 },
   alert: { flexDirection: 'row', gap: 8, alignItems: 'center', padding: 10, borderRadius: 10 },
   actions: { flexDirection: 'row', gap: 8 },
   action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10, marginTop: 4 },
   actionText: { fontSize: 14, fontWeight: '600' },
-  photos: { borderTopWidth: 1, marginTop: 8, paddingTop: 12 },
+  noteBox: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  photos: { borderTopWidth: 1, marginTop: 4, paddingTop: 12 },
   hint: { fontSize: 12, marginTop: -4 },
   fieldLabel: { fontSize: 14, fontWeight: '500' },
   choices: { flexDirection: 'row', gap: 8 },

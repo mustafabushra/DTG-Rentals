@@ -223,9 +223,9 @@ export function DepositCard({ contract, canWrite, onSave }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 14, padding: 16, gap: 8 },
+  card: { marginHorizontal: 16, marginBottom: 8, borderWidth: 1, borderRadius: 12, padding: 14, gap: 8 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 16, fontWeight: '600' },
+  title: { fontSize: 15, fontWeight: '700' },
   chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   empty: { gap: 10 },
   line: { fontSize: 13 },

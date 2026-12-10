@@ -212,11 +212,15 @@ interface AttachmentPanelProps {
   /** يخفي نوع معيّن (معروض في مكان ثاني) */
   hideCategory?: FileCategory;
   title?: string;
+  /** شكل مختصر داخل البطاقات: بدون الصندوق الكبير لما ما فيه ملفات */
+  compact?: boolean;
+  /** نص زر الإضافة في الشكل المختصر */
+  addLabel?: string;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function AttachmentPanel({ entityType, entityId, onlyCategory, hideCategory, title }: AttachmentPanelProps) {
+export function AttachmentPanel({ entityType, entityId, onlyCategory, hideCategory, title, compact, addLabel }: AttachmentPanelProps) {
   const { colors } = useAppTheme();
 
   const all = useAttachments(entityType, entityId);
@@ -354,8 +358,9 @@ export function AttachmentPanel({ entityType, entityId, onlyCategory, hideCatego
     <View>
 
       {/* ── Header ── */}
+      {!(compact && attachments.length === 0) && (
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>
+        <Text style={[styles.title, compact && styles.titleCompact, { color: colors.text }]}>
           {title ?? 'المرفقات'} {attachments.length > 0 ? `(${attachments.length})` : ''}
         </Text>
         <Button
@@ -366,9 +371,21 @@ export function AttachmentPanel({ entityType, entityId, onlyCategory, hideCatego
           variant="outline"
         />
       </View>
+      )}
 
       {/* ── Empty state ── */}
-      {attachments.length === 0 ? (
+      {attachments.length === 0 && compact ? (
+        <TouchableOpacity
+          onPress={showPickerOptions}
+          style={[styles.emptyRow, { borderColor: colors.border }]}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+        >
+          <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+          <Text style={[styles.emptyRowText, { color: colors.primary }]}>{addLabel ?? 'إضافة مرفق'}</Text>
+          <Text style={[styles.emptyRowHint, { color: colors.textMuted }]}>صورة أو PDF</Text>
+        </TouchableOpacity>
+      ) : attachments.length === 0 ? (
         <TouchableOpacity
           onPress={showPickerOptions}
           style={[styles.emptyBox, { backgroundColor: colors.surface, borderColor: colors.border }]}
@@ -721,6 +738,10 @@ const styles = StyleSheet.create({
     marginBottom: spacing[3],
   },
   title: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, textAlign: 'right' },
+  titleCompact: { fontSize: fontSize.base },
+  emptyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[2], borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.lg, paddingHorizontal: spacing[3], paddingVertical: spacing[3] },
+  emptyRowText: { fontSize: fontSize.md, fontWeight: fontWeight.semibold },
+  emptyRowHint: { fontSize: fontSize.sm, marginStart: 'auto' as any },
 
   // Empty state
   emptyBox: {

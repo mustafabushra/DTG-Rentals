@@ -387,6 +387,17 @@ export default function ContractDetailScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* Notes */}
+        {!!contract.notes?.trim() && (
+          <View style={[styles.card, styles.notesCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Ionicons name="document-text-outline" size={18} color={colors.textMuted} style={{ marginTop: 2 }} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[styles.cardTitle, { color: colors.text }]}>ملاحظات</Text>
+              <Text style={[styles.notes, { color: colors.textSecondary }]}>{contract.notes.trim()}</Text>
+            </View>
+          </View>
+        )}
+
         {/* KPI Row */}
         <View style={[styles.kpiRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {[
@@ -496,17 +507,9 @@ export default function ContractDetailScreen() {
           onSave={handover => updateContract(id!, { handover } as any)}
         />
 
-        {/* Notes */}
-        {contract.notes && (
-          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>ملاحظات</Text>
-            <Text style={[styles.notes, { color: colors.textSecondary }]}>{contract.notes}</Text>
-          </View>
-        )}
-
         {/* Attachments */}
-        <View style={styles.card}>
-          <AttachmentPanel entityType="contract" entityId={id!} hideCategory="handover" />
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <AttachmentPanel entityType="contract" entityId={id!} hideCategory="handover" title="مرفقات العقد" compact addLabel="إضافة مرفق للعقد" />
         </View>
 
         {canDelete && (
@@ -656,7 +659,8 @@ const styles = StyleSheet.create({
   installmentDate: { fontSize: Theme.fontSize.xs },
   installmentMethod: { fontSize: Theme.fontSize.xs },
   emptyText: { textAlign: 'center', padding: 16, fontSize: Theme.fontSize.md },
-  notes: { fontSize: Theme.fontSize.md, lineHeight: 22, paddingTop: 4, textAlign: 'right' },
+  notes: { fontSize: Theme.fontSize.md, lineHeight: 23 },
+  notesCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
 
   bannerActions: { flexDirection: 'row', gap: 8, marginTop: 4, flexWrap: 'wrap' },
 
