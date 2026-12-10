@@ -1,3 +1,4 @@
+import { roleLabel } from '../utils/roleUtils';
 import { displayLogin } from '../lib/invites';
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
@@ -62,7 +63,7 @@ export default function EditProfileScreen() {
         <FormInput label="رقم الجوال" value={form.phone} onChangeText={set('phone')} keyboardType="phone-pad" icon="call-outline" />
         {/* البريد الإلكتروني والدور للعرض فقط */}
         <FormInput label="الدخول" value={displayLogin(currentUser.email)} onChangeText={() => {}} icon="mail-outline" editable={false} />
-        <FormInput label="الصلاحية" value={currentUser.role} onChangeText={() => {}} icon="briefcase-outline" editable={false} />
+        <FormInput label="الصلاحية" value={roleLabel(currentUser.role)} onChangeText={() => {}} icon="briefcase-outline" editable={false} />
 
         {/* Change Password Link */}
         <TouchableOpacity

@@ -308,6 +308,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   useEffect(() => { applyFxOverrides(systemSettings.fxRates); }, [systemSettings.fxRates]);
   // الفاتح هو الأساسي للكل؛ اختيار المستخدم يتحفظ في ملفه (ويتخزن محلياً عشان يطبّق من أول لحظة)
+  /** يعيد قراءة ملف المستخدم في الخلفية لما تفشل القراءة الأولى؛ لو تغيّرت المؤسسة أو المالك يعيد التحميل */
+  const retryProfileLater = (uid: string, cacheKey: string, used: any) => {
+    let n = 0;
+    const tick = async () => {
+      n++;
+      try {
+        const { getUserProfile } = await import('../lib/auth');
+        const p: any = await getUserProfile(uid);
+        if (p) {
+          try { localStorage.setItem(cacheKey, JSON.stringify({ name: p.name, email: p.email, phone: p.phone, role: p.role, ownerId: p.ownerId ?? null, orgId: p.orgId ?? null, loginCode: p.loginCode ?? null, pwChosen: p.pwChosen ?? null, theme: p.theme ?? null })); } catch {}
+          // المؤسسة أو المالك المربوط تغيّر عن اللي حمّلنا عليه ⇒ البيانات المحمّلة غلط، نعيد التحميل
+          const dataScopeChanged = (p.orgId || 'main') !== (used?.orgId || 'main') || (p.ownerId ?? null) !== (used?.ownerId ?? null);
+          if (dataScopeChanged && typeof window !== 'undefined') { window.location.reload(); return; }
+          setCurrentUser(prev => prev.id !== uid ? prev : ({ ...prev, name: p.name || prev.name, email: p.email ?? prev.email, phone: p.phone ?? prev.phone, role: p.role ?? prev.role, ownerId: p.ownerId ?? undefined, loginCode: p.loginCode ?? undefined, pwChosen: p.pwChosen ?? undefined }));
+          return;
+        }
+      } catch {}
+      if (n < 10) setTimeout(tick, 3000);
+    };
+    setTimeout(tick, 2000);
+  };
+
   const [theme, setThemeState]            = useState<ThemeMode>(() => {
     try {
       const t = typeof localStorage !== 'undefined' ? localStorage.getItem('dtg-theme') : null;
@@ -380,6 +402,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await new Promise(r => setTimeout(r, 600 * (attempt + 1)));
         }
         if (gen !== loadGenRef.current) return; // stale — newer auth event took over
+        // القراءة أحياناً تفشل أو ترجع فاضية أول ما يفتح التطبيق (الآيفون، نت ضعيف) — كان يطلع
+        // "viewer" مرة و"admin" مرة. الحين: آخر ملف ناجح محفوظ على الجهاز يُستخدم مؤقتاً، ونعيد
+        // المحاولة في الخلفية. (الصلاحية الفعلية تفرضها قواعد Firestore، فهذا عرض فقط.)
+        const cacheKey = `dtg-profile-${firebaseUser.uid}`;
+        if (profile) {
+          try { localStorage.setItem(cacheKey, JSON.stringify({ name: profile.name, email: profile.email, phone: profile.phone, role: profile.role, ownerId: profile.ownerId ?? null, orgId: profile.orgId ?? null, loginCode: profile.loginCode ?? null, pwChosen: profile.pwChosen ?? null, theme: profile.theme ?? null })); } catch {}
+        } else {
+          let cached: any = null;
+          try { cached = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch {}
+          if (cached?.role) profile = cached;
+          retryProfileLater(firebaseUser.uid, cacheKey, cached);
+        }
         // المستخدمون الجدد دائماً لديهم orgId صريح (=uid). غيابه يعني حساباً قديماً
         // أُنشئ قبل تعدد المؤسسات → ينتمي للمؤسسة الأصلية 'main' (لا uid، وإلا استعلم مؤسسة فارغة).
         resolvedOrgId = (profile?.orgId as string) || 'main';
@@ -412,14 +446,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         if (gen !== loadGenRef.current) return;
+        const cacheKey = `dtg-profile-${firebaseUser.uid}`;
+        let cached: any = null;
+        try { cached = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch {}
+        if (cached?.orgId) resolvedOrgId = cached.orgId;
+        else if (cached) resolvedOrgId = 'main';
+        if (cached && (cached.role === 'owner' || cached.role === 'مالك') && cached.ownerId) scopeOwnerId = cached.ownerId;
         setCurrentUser(prev => ({
           ...prev,
           id:    firebaseUser.uid,
-          name:  firebaseUser.displayName || (firebaseUser.email ?? '').split('@')[0] || 'مستخدم',
-          email: firebaseUser.email ?? '',
-          role:  'viewer',
+          name:  cached?.name || firebaseUser.displayName || (firebaseUser.email ?? '').split('@')[0] || 'مستخدم',
+          email: cached?.email ?? firebaseUser.email ?? '',
+          role:  cached?.role ?? 'viewer',
+          ownerId: cached?.ownerId ?? undefined,
           orgId: resolvedOrgId,
         }));
+        retryProfileLater(firebaseUser.uid, cacheKey, cached);
         reportError(new Error('تعذّر تحميل ملف المستخدم'), 'تحميل الملف الشخصي');
       }
       // ضبط المؤسسة النشطة قبل أي تحميل بيانات — حاسم: كل الاستعلامات تعتمد عليها

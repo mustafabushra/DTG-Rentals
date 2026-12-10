@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { roleLabel } from '../../utils/roleUtils';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
   Animated, TouchableWithoutFeedback, Platform, Image,
@@ -120,7 +121,7 @@ function SidebarContent({ colors, onNavigate }: { colors: any; onNavigate: (rout
           </View>
           <View style={styles.userInfo}>
             <Text style={[styles.userName, { color: colors.chromeText }]} numberOfLines={1}>{currentUser.name}</Text>
-            <Text style={[styles.userRole, { color: colors.chromeMuted }]} numberOfLines={1}>{currentUser.role}</Text>
+            <Text style={[styles.userRole, { color: colors.chromeMuted }]} numberOfLines={1}>{roleLabel(currentUser.role)}</Text>
           </View>
         </TouchableOpacity>
         <TouchableOpacity onPress={doLogout} style={styles.logoutBtn} activeOpacity={0.75} accessibilityLabel="تسجيل الخروج">
