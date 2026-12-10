@@ -14,6 +14,7 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Theme } from '../constants/Theme';
 import { AppHeader } from '../components/ui/AppHeader';
+import { useLocalSearchParams } from 'expo-router';
 import { FormInput } from '../components/forms/FormInput';
 import { FormSelect } from '../components/forms/FormSelect';
 import { ConfirmModal } from '../components/ui/Modal';
@@ -146,6 +147,24 @@ export default function UserManagementScreen() {
   }, [currentUser.id, currentUser.role]);
 
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
+
+  // دعوة جاهزة من صفحة المالك: الاسم والصلاحية والربط يتعبّون لحالهم
+  const { inviteOwner } = useLocalSearchParams<{ inviteOwner?: string }>();
+  useEffect(() => {
+    if (!inviteOwner) return;
+    const o = owners.find(x => x.id === inviteOwner);
+    if (!o) return;
+    setEditing(null); setFName(o.name); setFPhone(''); setFRole('owner'); setFOwnerId(o.id); setFErrors({}); setScreen('form');
+  }, [inviteOwner, owners.length]);
+
+  // ربط تلقائي: لو الاسم المكتوب يطابق مالك في القائمة، يختاره لحاله (وتقدر تغيّره)
+  const norm = (t: string) => t.replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+  const autoOwnerFor = (name: string) => {
+    const n = norm(name);
+    if (n.length < 3) return '';
+    const hits = owners.filter(o => { const on = norm(o.name ?? ''); return on === n || on.startsWith(n + ' ') || n.startsWith(on + ' ') || on.split(' ').slice(0, 2).join(' ') === n.split(' ').slice(0, 2).join(' '); });
+    return hits.length === 1 ? hits[0].id : '';
+  };
 
   const ownerName = useCallback((id?: string) => (owners as any[]).find(o => o.id === id)?.name, [owners]);
 
@@ -356,7 +375,10 @@ export default function UserManagementScreen() {
             </View>
           )}
 
-          <FormInput label="الاسم" required value={fName} onChangeText={v => { setFName(v); setFErrors(e => ({ ...e, name: '' })); }}
+          <FormInput label="الاسم" required value={fName} onChangeText={v => {
+              setFName(v); setFErrors(e => ({ ...e, name: '' }));
+              if (!editing && (fRole === 'owner' || fRole === 'viewer')) { const a = autoOwnerFor(v); if (a) setFOwnerId(a); }
+            }}
             placeholder="مثال: نايف أحمد ظهران" icon="person-outline" error={fErrors.name} />
           {editing && !isInvite && (
             <FormInput label="رقم الجوال (اختياري)" value={fPhone} onChangeText={setFPhone} placeholder="05xxxxxxxx" icon="call-outline" keyboardType="phone-pad" />
@@ -369,7 +391,10 @@ export default function UserManagementScreen() {
               const locked = isMe && r.value !== 'admin';
               return (
                 <TouchableOpacity key={r.value} disabled={locked} activeOpacity={0.7}
-                  onPress={() => { setFRole(r.value); setFErrors(e => ({ ...e, role: '', ownerId: '' })); }}
+                  onPress={() => {
+                    setFRole(r.value); setFErrors(e => ({ ...e, role: '', ownerId: '' }));
+                    if (r.value === 'owner' && !fOwnerId) { const a = autoOwnerFor(fName); if (a) setFOwnerId(a); }
+                  }}
                   style={[styles.roleRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }, selected && { backgroundColor: r.bg }, locked && { opacity: 0.4 }]}>
                   <Ionicons name={r.icon as any} size={20} color={r.color} />
                   <View style={{ flex: 1 }}>

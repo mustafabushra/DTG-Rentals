@@ -132,6 +132,15 @@ export default function OwnerDetailScreen() {
             </TouchableOpacity>
           )}
           {isAdmin && (
+            <TouchableOpacity
+              style={[styles.previewBtn, { borderColor: colors.primary, backgroundColor: colors.primary + '10', marginTop: 8 }]}
+              onPress={() => router.push(`/user-management?inviteOwner=${owner.id}` as any)}
+            >
+              <Ionicons name="person-add-outline" size={16} color={colors.primary} />
+              <Text style={[styles.previewText, { color: colors.primary }]}>دعوة {owner.name.split(' ')[0]} للتطبيق</Text>
+            </TouchableOpacity>
+          )}
+          {isAdmin && (
             <Text style={{ fontSize: 11, color: colors.textMuted, textAlign: 'center', marginTop: 6, paddingHorizontal: 12 }}>
               المعاينة تعرض واجهة حساب "مالك". لو غيّرت صلاحيته إلى "يشوف كل شي" أو "مدير النظام"، يشوف واجهة المدير الكاملة لما يدخل بحسابه.
             </Text>
