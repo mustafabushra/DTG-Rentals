@@ -107,12 +107,16 @@ export async function getUserProfile(uid: string) {
   // تنكتب بـ merge، فلو النسخة المحلية ما فيها الملف كامل، getDoc يرجع نسخة ناقصة فيها
   // lastSeenAt بس — بدون role ولا name — فيطلع الدور "viewer" والاسم من جوجل.
   // الحين: نقرأ من السيرفر أول، ولا نقبل أي نسخة ما فيها الدور.
+  // من السيرفر، بس ما ننتظر أكثر من 3.5 ثانية (نت ضعيف ⇒ نكمّل بالنسخة المحلية أو المحفوظة)
   try {
-    const s = await getDocFromServer(doc(db, 'users', uid));
+    const s: any = await Promise.race([
+      getDocFromServer(doc(db, 'users', uid)),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('SLOW')), 3500)),
+    ]);
     if (!s.exists()) return null;
     const d = s.data();
     if (d?.role) return d;
-  } catch { /* بدون نت: نجرّب النسخة المحلية */ }
+  } catch { /* بطيء أو بدون نت: نجرّب النسخة المحلية */ }
   const snap = await getDoc(doc(db, 'users', uid));
   const d = snap.exists() ? snap.data() : null;
   if (d && !d.role) throw new Error('PARTIAL_PROFILE'); // نسخة ناقصة ⇒ نعتبرها فشل ونستخدم المحفوظ

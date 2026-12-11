@@ -396,9 +396,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         // أول دخول بعد إنشاء الحساب: قراءة الملف أحياناً تفشل لأن الدخول ما اكتمل للحين ⇒ نعيد المحاولة
         let profile: any = null;
-        for (let attempt = 0; attempt < 4; attempt++) {
-          try { profile = await getUserProfile(firebaseUser.uid); } catch (e) { if (attempt === 3) throw e; }
-          if (profile || gen !== loadGenRef.current) break;
+        // لو عندنا ملف ناجح محفوظ على الجهاز، محاولة وحدة تكفي (والباقي في الخلفية) — ما نعطّل التحميل
+        let hasCached = false;
+        try { hasCached = !!JSON.parse(localStorage.getItem(`dtg-profile-${firebaseUser.uid}`) || 'null')?.role; } catch {}
+        const maxAttempts = hasCached ? 1 : 4;
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          try { profile = await getUserProfile(firebaseUser.uid); } catch (e) { if (attempt === maxAttempts - 1 && !hasCached) throw e; }
+          if (profile || gen !== loadGenRef.current || attempt === maxAttempts - 1) break;
           await new Promise(r => setTimeout(r, 600 * (attempt + 1)));
         }
         if (gen !== loadGenRef.current) return; // stale — newer auth event took over
