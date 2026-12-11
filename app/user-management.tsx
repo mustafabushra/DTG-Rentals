@@ -14,6 +14,9 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Theme } from '../constants/Theme';
 import { AppHeader } from '../components/ui/AppHeader';
+import { SearchBar } from '../components/ui/SearchBar';
+
+const DEVICE: Record<string, string> = { iphone: 'آيفون', ipad: 'آيباد', android: 'أندرويد', computer: 'كمبيوتر' };
 import { useLocalSearchParams } from 'expo-router';
 import { FormInput } from '../components/forms/FormInput';
 import { FormSelect } from '../components/forms/FormSelect';
@@ -31,7 +34,7 @@ import { useAppTheme } from '../hooks/useAppTheme';
 type Status = 'active' | 'suspended' | 'invite';
 interface ManagedUser {
   id: string; name: string; email: string; role: string; phone?: string;
-  status: Status; createdAt?: string; lastSeenAt?: string; ownerId?: string;
+  status: Status; createdAt?: string; lastSeenAt?: string; ownerId?: string; via?: string; device?: string;
   code?: string; removed?: boolean;
 }
 
@@ -128,6 +131,8 @@ export default function UserManagementScreen() {
           status: u.status === 'suspended' ? 'suspended' : 'active',
           createdAt: ts(u.createdAt ?? m.createdAt),
           lastSeenAt: ts(u.lastSeenAt),
+          via: u.lastSeenVia ?? undefined,
+          device: u.lastSeenDevice ?? undefined,
           ownerId: u.ownerId ?? undefined,
           removed: !!u.removed,
         };
@@ -363,7 +368,7 @@ export default function UserManagementScreen() {
             <View style={[styles.accountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <Text style={[styles.accountLbl, { color: colors.textMuted }]}>الدخول</Text>
               <Text style={[styles.accountEmail, { color: colors.text }]} selectable numberOfLines={1}>{displayLogin(editing.email) || '—'}</Text>
-              <Text style={[styles.accountLbl, { color: colors.textMuted }]}>{ago(editing.lastSeenAt)}</Text>
+              <Text style={[styles.accountLbl, { color: colors.textMuted }]}>{ago(editing.lastSeenAt)}{editing.via ? ` — ${editing.via === 'app' ? 'من التطبيق المثبّت' : 'من المتصفح'}${editing.device ? ` (${DEVICE[editing.device] ?? ''})` : ''}` : ''}</Text>
             </View>
           )}
           {!editing && (
@@ -488,7 +493,7 @@ export default function UserManagementScreen() {
       <AppHeader title="المستخدمين" rightAction={{ icon: 'person-add-outline', onPress: openAdd }} />
 
       <View style={styles.topArea}>
-        <FormInput label="" value={search} onChangeText={setSearch} placeholder="ابحث بالاسم أو الإيميل" icon="search-outline" />
+        <SearchBar value={search} onChangeText={setSearch} placeholder="ابحث بالاسم أو الإيميل" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabsRow}>
           {FILTER_TABS.map(t => {
             const active = filterTab === t.key;
@@ -544,6 +549,14 @@ export default function UserManagementScreen() {
                       <Text style={[styles.meta, { color: u.status === 'active' ? colors.textMuted : st.color }]}>
                         {u.status === 'active' ? ago(u.lastSeenAt) : st.label}
                       </Text>
+                      {u.status === 'active' && !!u.via && (
+                        <View style={[styles.roleChip, { backgroundColor: u.via === 'app' ? colors.successSubtle : colors.surface }]}>
+                          <Ionicons name={u.via === 'app' ? 'phone-portrait-outline' : 'globe-outline'} size={11} color={u.via === 'app' ? colors.success : colors.textMuted} />
+                          <Text style={[styles.roleChipText, { color: u.via === 'app' ? colors.success : colors.textMuted }]}>
+                            {u.via === 'app' ? 'مثبّت التطبيق' : 'من المتصفح'}{u.device ? ` · ${DEVICE[u.device] ?? ''}` : ''}
+                          </Text>
+                        </View>
+                      )}
                     </View>
                     {issues.map(m => (
                       <View key={m} style={styles.issue}>
@@ -580,7 +593,7 @@ const styles = StyleSheet.create({
   loadingBox: { alignItems: 'center', justifyContent: 'center', gap: 10, paddingTop: 60 },
   topArea: { width: '100%', maxWidth: 820, alignSelf: 'center' },
   tabsScroll: { flexGrow: 0 },
-  tabsRow: { flexDirection: 'row', paddingHorizontal: Theme.spacing.base, gap: 8, paddingBottom: 10, alignItems: 'center' },
+  tabsRow: { flexDirection: 'row', paddingHorizontal: Theme.spacing.base, gap: 8, paddingTop: 4, paddingBottom: 14, alignItems: 'center' },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 34, borderRadius: 17, borderWidth: 1 },
   tabText: { fontSize: 13, fontWeight: '600' },
   tabCount: { fontSize: 12, fontWeight: '600' },

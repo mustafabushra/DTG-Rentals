@@ -897,7 +897,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // آخر دخول: يظهر للمدير في إدارة المستخدمين (مرة وحدة لكل فتح للتطبيق)
   useEffect(() => {
     if (!userId || previewing) return;
-    fsSetDoc(fsDoc(fsDb, 'users', userId), { lastSeenAt: fsNow() }, { merge: true }).catch(() => {});
+    // كيف دخل: من التطبيق المثبّت على الشاشة الرئيسية ولا من المتصفح، ومن أي جهاز (يظهر في صفحة المستخدمين)
+    let via = 'browser', device = 'computer';
+    try {
+      const standalone = (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches) || (navigator as any).standalone === true;
+      via = standalone ? 'app' : 'browser';
+      const ua = navigator.userAgent || '';
+      device = /iPhone|iPod/i.test(ua) ? 'iphone' : /iPad/i.test(ua) || ((navigator as any).maxTouchPoints > 1 && /Macintosh/.test(ua)) ? 'ipad' : /Android/i.test(ua) ? 'android' : 'computer';
+    } catch {}
+    fsSetDoc(fsDoc(fsDb, 'users', userId), { lastSeenAt: fsNow(), lastSeenVia: via, lastSeenDevice: device }, { merge: true }).catch(() => {});
   }, [userId]);
 
   // المعاينة متاحة لمن يملك إدارة المستخدمين فقط، وهي **قراءة فقط**:

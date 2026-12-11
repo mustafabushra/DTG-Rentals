@@ -1,5 +1,6 @@
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import { UpcomingEvents } from '../../components/dashboard/UpcomingEvents';
+import { WidgetPromo } from '../../components/dashboard/WidgetPromo';
 import { OwnerTimeline } from '../../components/owners/OwnerTimeline';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Dimensions, Platform, Animated, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -679,6 +680,9 @@ export default function DashboardScreen() {
           }}
           collection={collectionData}
         />
+
+        {/* ── ويدجت الآيفون (مرة وحدة) ── */}
+        <View style={[styles.sectionPad, { marginTop: 16 }]}><WidgetPromo /></View>
 
         {/* ── يحتاج انتباهك + إجراءات سريعة ── */}
         {!ownerMode && (
