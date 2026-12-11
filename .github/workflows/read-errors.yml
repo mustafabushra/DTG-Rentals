@@ -11,8 +11,6 @@ jobs:
           AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
           q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":$2}]}}"; }
           f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
-          q contracts true | jq -c "$f | {id, t:.f.tenantId, u:.f.unitId, s:.f.startDate, e:.f.endDate, st:.f.status, closed:(.f.closedAt != null)}" > c.json
-          q units true | jq -c "$f | {id}" > u.json
-          q payments true | jq -c "$f | {c:.f.contractId, st:.f.status}" > p.json
-          python3 .github/diag.py
+q auditLogs true | jq -c "$f | select((.f.action // \"\") == \"delete\") | {at:(.f.timestamp // .f.createdAt // .f.date), ent:.f.entityType, t:.f.targetName, d:(.f.details|tostring|.[0:90])}" | grep -i "وحد\|unit" | tail -20
+          echo "== C"; q contracts true | jq -c "$f | select(.id|endswith(\"17286\")) | {u:.f.unitId, p:.f.propertyId, num:.f.contractNumber, created:.f.createdAt}"
           exit 0
