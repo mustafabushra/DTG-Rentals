@@ -407,6 +407,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // المحاولة في الخلفية. (الصلاحية الفعلية تفرضها قواعد Firestore، فهذا عرض فقط.)
         const cacheKey = `dtg-profile-${firebaseUser.uid}`;
         if (profile) {
+          // تشخيص: لو الصلاحية من السيرفر غير المحفوظة على الجهاز، نسجّلها في سجل الأخطاء
+          try {
+            const prevCached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+            if (prevCached?.role && prevCached.role !== profile.role) {
+              reportError(new Error(`تغيّرت الصلاحية من ${prevCached.role} إلى ${profile.role} (من السيرفر، حساب …${firebaseUser.uid.slice(-4)})`), 'الصلاحيات');
+            }
+          } catch {}
           try { localStorage.setItem(cacheKey, JSON.stringify({ name: profile.name, email: profile.email, phone: profile.phone, role: profile.role, ownerId: profile.ownerId ?? null, orgId: profile.orgId ?? null, loginCode: profile.loginCode ?? null, pwChosen: profile.pwChosen ?? null, theme: profile.theme ?? null })); } catch {}
         } else {
           let cached: any = null;
