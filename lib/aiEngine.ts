@@ -22,7 +22,11 @@ export type AiResult =
 const FIREBASE_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
 
 // null = ما جرّبنا بعد، false = غير مفعّل (لا نعيد المحاولة كل سؤال)
-let firebaseState: null | false | { model: string } = null;
+let firebaseState: null | false | { model: string } = (() => {
+  // لو جرّبنا AI Logic وطلع مو مفعّل، لا نضيّع ثواني نجرّبه كل مرة (نعيد بعد 12 ساعة)
+  try { const t = Number(localStorage.getItem('dtg-ai-fb-off') || 0); if (t && Date.now() - t < 12 * 3600_000) return false; } catch {}
+  return null;
+})();
 let keyConfig: AssistantConfig | null | undefined;
 /** آخر نموذج نجح بالمفتاح — يُجرَّب أول */
 let KEY_MODEL: string | undefined;
@@ -73,16 +77,60 @@ async function viaFirebase(system: string, context: string, question: string, hi
   throw last;
 }
 
-export async function askAI(args: { system: string; context: string; question: string; history?: ChatTurn[] }): Promise<AiResult> {
+const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+/**
+ * يطلب الرد بالبث (SSE): النص يوصل قطعة قطعة ونعرضه وهو يكتب، بدل ما ننتظر الرد كامل.
+ * يرجع null لو ما وصل أول حرف خلال firstMs (النموذج مزحوم) عشان نجرّب غيره.
+ */
+async function streamKey(key: string, model: string, body: string, onDelta: (full: string) => void, firstMs = 12_000):
+  Promise<{ ok: true; text: string } | { ok: false; status?: number; timeout?: boolean }> {
+  const ctrl = new AbortController();
+  let gotFirst = false;
+  const t = setTimeout(() => { if (!gotFirst) ctrl.abort(); }, firstMs);
+  try {
+    const res = await fetch(`${GEMINI}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body, signal: ctrl.signal,
+    });
+    if (!res.ok || !res.body) return { ok: false, status: res.status };
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '', full = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        try {
+          const j = JSON.parse(line.slice(5));
+          const parts = j?.candidates?.[0]?.content?.parts ?? [];
+          const piece = parts.filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('');
+          if (piece) { full += piece; gotFirst = true; onDelta(full); }
+        } catch {}
+      }
+    }
+    return full.trim() ? { ok: true, text: full.trim() } : { ok: false };
+  } catch {
+    return { ok: false, timeout: !gotFirst };
+  } finally { clearTimeout(t); }
+}
+
+export async function askAI(args: { system: string; context: string; question: string; history?: ChatTurn[]; onDelta?: (full: string) => void }): Promise<AiResult> {
   const history = args.history ?? [];
 
   if (firebaseState !== false) {
     try {
-      const answer = await withTimeout(viaFirebase(args.system, args.context, args.question, history), 25_000);
+      const answer = await withTimeout(viaFirebase(args.system, args.context, args.question, history), 8_000);
       if (answer === null) throw new Error('TIMEOUT');
       return { ok: true, answer, via: 'firebase' };
     } catch (e) {
-      if (isNotEnabled(e) || String((e as any)?.message) === 'TIMEOUT') firebaseState = false;
+      if (isNotEnabled(e) || String((e as any)?.message) === 'TIMEOUT') {
+        firebaseState = false;
+        try { localStorage.setItem('dtg-ai-fb-off', String(Date.now())); } catch {}
+      }
       else console.warn('[ai] firebase', e);
     }
   }
@@ -94,6 +142,24 @@ export async function askAI(args: { system: string; context: string; question: s
     // النموذج المحفوظ ممكن يكون مزحوم (503) — نجرّب بدائل بالترتيب بدل ما نوقف
     const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', keyConfig.model, ...KEY_FALLBACKS].filter(Boolean) as string[])];
     let lastMsg = 'المساعد مزحوم الحين. جرّب بعد دقيقة.';
+    if (args.onDelta) {
+      const body = JSON.stringify({
+        systemInstruction: { parts: [{ text: args.system }] },
+        contents: [
+          { role: 'user',  parts: [{ text: `بيانات التطبيق الحالية:\n\n${args.context}` }] },
+          { role: 'model', parts: [{ text: 'تلقّيت البيانات. اسأل.' }] },
+          ...history.map(t => ({ role: t.role, parts: [{ text: t.text }] })),
+          { role: 'user',  parts: [{ text: args.question }] },
+        ],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 1536 },
+      });
+      for (const model of models) {
+        const r = await streamKey(keyConfig.apiKey, model, body, args.onDelta);
+        if (r.ok) { KEY_MODEL = model; return { ok: true, answer: r.text, via: 'key' }; }
+        if (r.status && [400, 401, 403].includes(r.status)) return { ok: false, code: 'ERROR', message: 'مفتاح المساعد فيه مشكلة. راجع "ضبط المساعد".' };
+      }
+      return { ok: false, code: 'ERROR', message: lastMsg };
+    }
     for (const model of models) {
       const res = await withTimeout(
         askAssistant({ config: { ...keyConfig, model }, system: args.system, context: args.context, question: args.question, history }),

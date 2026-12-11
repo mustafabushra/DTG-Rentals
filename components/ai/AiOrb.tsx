@@ -145,11 +145,26 @@ export function AiOrb() {
     const history = turns;
     setTurns(prev => [...prev, { role: 'user', text: q }]);
     setBusy(true); scrollEnd();
-    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES, context, question: q, history });
+    // الرد يظهر وهو ينكتب (بث)، فما ينتظر المستخدم الرد كامل
+    let streaming = false;
+    const onDelta = (full: string) => {
+      if (!streaming) { streaming = true; setBusy(false); setTurns(prev => [...prev, { role: 'model', text: full }]); }
+      else setTurns(prev => { const n = prev.slice(); n[n.length - 1] = { role: 'model', text: full }; return n; });
+      scrollRef.current?.scrollToEnd({ animated: false });
+    };
+    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES, context, question: q, history, onDelta });
     setBusy(false);
-    if (res.ok) setTurns(prev => [...prev, { role: 'model', text: res.answer }]);
-    else if (res.code === 'NOT_ENABLED') { setNotEnabled(true); setTurns(prev => prev.slice(0, -1)); }
-    else setError(res.message);
+    if (res.ok) {
+      setTurns(prev => {
+        const n = prev.slice();
+        if (streaming) n[n.length - 1] = { role: 'model', text: res.answer }; else n.push({ role: 'model', text: res.answer });
+        return n;
+      });
+    } else if (res.code === 'NOT_ENABLED') { setNotEnabled(true); setTurns(prev => prev.slice(0, -1)); }
+    else {
+      if (streaming) setTurns(prev => prev.slice(0, -1));
+      setError(res.message);
+    }
     scrollEnd();
   };
 
