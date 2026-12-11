@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useApp } from '../../context/AppProvider';
 import {
   View, Text, TouchableOpacity, StyleSheet, Dimensions,
   Animated, Platform,
@@ -63,15 +64,17 @@ const STEPS: Step[] = [
 const STORAGE_KEY = 'yala_onboarding_done';
 
 export function OnboardingTour() {
+  // الجولة للي دخل فعلاً — قبل كانت تطلع فوق شاشة تسجيل الدخول وتغطيها
+  const { isAuthenticated } = useApp();
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
   const fadeAnim  = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
 
   useEffect(() => {
-    const done = typeof window !== 'undefined'
-      ? localStorage.getItem(STORAGE_KEY)
-      : null;
+    if (!isAuthenticated) return;
+    let done: string | null = null;
+    try { done = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null; } catch {}
     if (!done) {
       // تأخير بسيط حتى تكتمل شاشة الدخول
       setTimeout(() => {
@@ -82,7 +85,7 @@ export function OnboardingTour() {
         ]).start();
       }, 800);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   const animateStep = (next: number) => {
     Animated.parallel([

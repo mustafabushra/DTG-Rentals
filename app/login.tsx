@@ -89,24 +89,12 @@ export default function LoginScreen() {
           {/* النموذج */}
           <View style={[styles.formCard, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.borderStrong, ...Theme.shadow.md }]}>
 
-            {/* Tabs */}
-            <View style={[styles.tabs, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <TouchableOpacity
-                style={[styles.tab, mode === 'login' && { backgroundColor: '#0F2A47' }]}
-                onPress={() => { setMode('login'); setErrors({}); }}
-              >
-                <Text style={[styles.tabText, { color: mode === 'login' ? '#FFF' : colors.textSecondary }]}>
-                  تسجيل الدخول
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.tab, mode === 'register' && { backgroundColor: '#0F2A47' }]}
-                onPress={() => { setMode('register'); setErrors({}); }}
-              >
-                <Text style={[styles.tabText, { color: mode === 'register' ? '#FFF' : colors.textSecondary }]}>
-                  حساب جديد
-                </Text>
-              </TouchableOpacity>
+            {/* العنوان */}
+            <View style={{ gap: 4 }}>
+              <Text style={[styles.heading, { color: colors.text }]}>{mode === 'login' ? 'تسجيل الدخول' : 'حساب جديد'}</Text>
+              <Text style={[styles.subheading, { color: colors.textMuted }]}>
+                {mode === 'login' ? 'ادخل بإيميلك وكلمة المرور، أو بالكود اللي وصلك.' : 'لشركة أو مالك جديد يبدأ من الصفر.'}
+              </Text>
             </View>
 
             {mode === 'register' && (
@@ -238,6 +226,18 @@ export default function LoginScreen() {
               <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
             </View>
 
+            {/* تسجيل بكود دعوة (للملاك المدعوّين من قبل مدير) */}
+            <TouchableOpacity
+              style={[styles.inviteCodeBtn, { borderWidth: 1.5, borderColor: colors.secondary, backgroundColor: colors.secondary + '0F', borderRadius: 12, paddingVertical: 13 }]}
+              onPress={() => router.push('/register-code')}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="key-outline" size={18} color={colors.secondary} />
+              <Text style={[styles.inviteCodeText, { color: colors.secondary, fontSize: 15, fontWeight: '700' }]}>
+                عندك كود؟ ادخل فيه مباشرة
+              </Text>
+            </TouchableOpacity>
+
             {/* زر Google */}
             <TouchableOpacity
               style={[styles.googleBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
@@ -266,18 +266,14 @@ export default function LoginScreen() {
               <Text style={[styles.googleBtnText, { color: colors.text }]}>المتابعة بحساب Google</Text>
             </TouchableOpacity>
 
-            {/* تسجيل بكود دعوة (للملاك المدعوّين من قبل مدير) */}
-            <TouchableOpacity
-              style={[styles.inviteCodeBtn, { borderWidth: 1.5, borderColor: colors.secondary, borderRadius: 12, paddingVertical: 12, marginTop: 8 }]}
-              onPress={() => router.push('/register-code')}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="key-outline" size={18} color={colors.secondary} />
-              <Text style={[styles.inviteCodeText, { color: colors.secondary, fontSize: 15, fontWeight: '700' }]}>
-                عندك كود؟ ادخل فيه مباشرة
+
+            {/* إنشاء حساب: رابط صغير بدل تبويب (أغلب المستخدمين يدخلون بدعوة) */}
+            <TouchableOpacity onPress={() => { setMode(mode === 'login' ? 'register' : 'login'); setErrors({}); setAuthError(''); }} style={styles.switchMode}>
+              <Text style={[styles.switchText, { color: colors.textMuted }]}>
+                {mode === 'login' ? 'ما عندك حساب؟ ' : 'عندك حساب؟ '}
+                <Text style={{ color: colors.secondary, fontWeight: '700' }}>{mode === 'login' ? 'أنشئ حساب جديد' : 'سجّل دخول'}</Text>
               </Text>
             </TouchableOpacity>
-
           </View>
         </ScrollView>
       </View>
@@ -286,6 +282,10 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+  heading: { fontSize: 20, fontWeight: '800' },
+  subheading: { fontSize: 13, lineHeight: 20 },
+  switchMode: { alignItems: 'center', paddingTop: 4 },
+  switchText: { fontSize: 13 },
   container: { flex: 1 },
   topBg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   circle1: { position: 'absolute', width: 300, height: 300, borderRadius: 150, top: -100, left: -80 },
