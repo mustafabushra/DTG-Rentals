@@ -2381,6 +2381,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // مساعد مشترك: تحرير الوحدة بعد انتهاء/إلغاء العقد
   const _releaseUnit = (contract: Contract) => {
+    // الوحدة نفسها انحذفت (عقد قديم مربوط بوحدة ما عاد لها وجود) ⇒ ما فيه شي نحدّثه
+    if (!contract.unitId || !units.some(u => u.id === contract.unitId)) return;
     // لو فيه عقد ثاني ساري على نفس الوحدة (ساكن جديد)، الوحدة ما تصير شاغرة — تنربط بالعقد الساري
     const other = contracts.find(o => o.id !== contract.id && o.unitId === contract.unitId && o.status === 'active');
     if (other) {

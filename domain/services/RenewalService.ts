@@ -212,7 +212,7 @@ export const RenewalService = {
         tenantName:     tenant.name,
         tenantPhone:    tenant.phone,
         propertyName:   property?.name ?? '',
-        unitNumber:     unit?.number ?? '',
+        unitNumber:     unit?.number ?? (c.unitId ? 'وحدة محذوفة' : 'بدون وحدة'),
         currency:       c.currency ?? unit?.currency ?? property?.currency ?? 'SAR',
         startDate:      c.startDate,
         endDate:        c.endDate,
