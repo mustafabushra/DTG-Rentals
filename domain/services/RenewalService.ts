@@ -162,6 +162,12 @@ export const RenewalService = {
    * صفوف العقود التي تستحق المتابعة: المنتهية + التي تنتهي خلال `windowDays`.
    * مرتّبة بالإلحاح — المنتهي أولاً ثم الأقرب انتهاءً.
    */
+  /** هل فيه عقد أحدث محله (نفس الوحدة أو نفس المستأجر)؟ */
+  isSuperseded(c: ContractLike, all: ContractLike[]): boolean {
+    return all.some(o => o.id !== c.id && o.status !== 'cancelled' && o.status !== 'terminated'
+      && (o.startDate ?? '') > (c.startDate ?? '') && (o.unitId === c.unitId || o.tenantId === c.tenantId));
+  },
+
   buildRows(
     data: {
       contracts:  ContractLike[];
@@ -178,11 +184,19 @@ export const RenewalService = {
     const unitById     = byId(data.units);
     const propertyById = byId(data.properties);
 
+    // عقد "انحلّ محله": فيه عقد أحدث على نفس الوحدة (ساكن جديد) أو لنفس المستأجر (جدّد بعقد جديد)
+    // ⇒ ما يطلع في التجديدات، لأن التجديد أو خروج المستأجر صار فعلاً
+    const live = data.contracts.filter(o => o.status !== 'cancelled' && o.status !== 'terminated');
+    const superseded = (c: ContractLike) => live.some(o => o.id !== c.id
+      && (o.startDate ?? '') > (c.startDate ?? '')
+      && (o.unitId === c.unitId || o.tenantId === c.tenantId));
+
     const rows: RenewalRow[] = [];
     for (const c of data.contracts) {
       // الملغى والمُنهى قراراً لا يُجدَّدان — المنتهي بالمدة فقط هو المرشّح
       if (c.status !== 'active' && c.status !== 'expired') continue;
       if ((c as any).closedAt) continue; // أُغلق وخرج المستأجر — ما يحتاج تجديد
+      if (superseded(c)) continue;
       const daysLeft = RenewalService.daysUntilExpiry(c.endDate, today);
       if (daysLeft > windowDays) continue;
 

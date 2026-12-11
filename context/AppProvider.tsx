@@ -2381,6 +2381,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // مساعد مشترك: تحرير الوحدة بعد انتهاء/إلغاء العقد
   const _releaseUnit = (contract: Contract) => {
+    // لو فيه عقد ثاني ساري على نفس الوحدة (ساكن جديد)، الوحدة ما تصير شاغرة — تنربط بالعقد الساري
+    const other = contracts.find(o => o.id !== contract.id && o.unitId === contract.unitId && o.status === 'active');
+    if (other) {
+      setUnits(prev => prev.map(u => u.id === contract.unitId ? { ...u, status: 'rented' as UnitStatus, currentTenantId: other.tenantId, currentContractId: other.id } : u));
+      fs('units', contract.unitId, { status: 'rented', currentTenantId: other.tenantId, currentContractId: other.id }, 'update');
+      return;
+    }
     const unitUpdate: Partial<Unit> = {
       status: 'vacant' as UnitStatus,
       currentTenantId: undefined,
@@ -2428,7 +2435,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     fs('contracts', id, update, 'update');
     _releaseUnit(contract);
     addAuditEntry('edit', 'عقد', contract.contractNumber || id,
-      `إغلاق عقد منتهي بدون تجديد (انتهى ${contract.endDate}) — الوحدة صارت شاغرة`);
+      `إغلاق عقد منتهي بدون تجديد (انتهى ${contract.endDate})${contracts.some(o => o.id !== id && o.unitId === contract.unitId && o.status === 'active') ? ' — الوحدة فيها ساكن جديد' : ' — الوحدة صارت شاغرة'}`);
   };
 
   const cancelContract = (id: string, reason: string) => {

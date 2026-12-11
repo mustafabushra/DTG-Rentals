@@ -217,3 +217,27 @@ describe('الملخّص', () => {
     expect(RenewalService.summarize(rows).notRemindedRows).toBe(0);
   });
 });
+
+describe('superseded contracts', () => {
+  const base = { annualValue: 1000, installmentsCount: 1, contractNumber: 'X' };
+  const contracts = [
+    { ...base, id: 'old', tenantId: 'hozan', unitId: 'u1', startDate: '2025-01-01', endDate: '2025-12-31', status: 'active' },
+    { ...base, id: 'new', tenantId: 'sami',  unitId: 'u1', startDate: '2026-01-15', endDate: '2027-01-14', status: 'active' },
+    { ...base, id: 'lone', tenantId: 'x', unitId: 'u2', startDate: '2025-01-01', endDate: '2025-12-31', status: 'active' },
+  ];
+  const data = {
+    contracts,
+    tenants: [{ id: 'hozan', name: 'H', phone: '' }, { id: 'sami', name: 'S', phone: '' }, { id: 'x', name: 'X', phone: '' }],
+    units: [{ id: 'u1', propertyId: 'p', number: '1' }, { id: 'u2', propertyId: 'p', number: '2' }],
+    properties: [{ id: 'p', name: 'P' }],
+  };
+  it('hides an old contract when someone newer lives in the unit', () => {
+    const ids = RenewalService.buildRows(data as any, { today: '2026-12-11' }).map(r => r.contractId);
+    expect(ids).not.toContain('old');
+    expect(ids).toContain('lone');
+  });
+  it('isSuperseded', () => {
+    expect(RenewalService.isSuperseded(contracts[0] as any, contracts as any)).toBe(true);
+    expect(RenewalService.isSuperseded(contracts[2] as any, contracts as any)).toBe(false);
+  });
+});
