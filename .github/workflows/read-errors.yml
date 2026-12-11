@@ -11,5 +11,9 @@ jobs:
           q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":$2}]}}"; }
           f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
           B="https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents"
-          curl -s -X DELETE -H "Authorization: Bearer $AT" "$B/_ops/attkey" >/dev/null; echo "key deleted"
+          U=$(q users false | jq -r "$f | select(.f.email == \"wwwun63@gmail.com\") | .id" | head -1)
+          echo "found ${#U}"
+          if [ -n "$U" ]; then
+            curl -s -X PATCH -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "$B/users/$U?updateMask.fieldPaths=status&updateMask.fieldPaths=removed" -d '{"fields":{"status":{"stringValue":"suspended"},"removed":{"booleanValue":true}}}' | jq -r 'if .error then "ERR "+.error.message else "suspended " + .fields.status.stringValue end'
+          fi
           exit 0
