@@ -39,7 +39,10 @@ function PWAInstallPromptInner() {
 
   return (
     <>
-      {showModal && (
+      {showModal && platform === 'ios' && (
+        <IOSCoachMark onClose={() => closeModal(false)} onNever={() => closeModal(true)} />
+      )}
+      {showModal && platform !== 'ios' && (
         <InstallModal
           platform={platform}
           onClose={() => closeModal(false)}
@@ -51,6 +54,49 @@ function PWAInstallPromptInner() {
         <FloatingButton onPress={openModal} />
       )}
     </>
+  );
+}
+
+// ─── iOS: فقاعة صغيرة تحت مع سهم يأشر على زر المشاركة في Safari ─────────────────
+// (أبل ما تسمح بالتثبيت بضغطة زر، فأقصر طريق: نوريه وين يضغط بالضبط)
+function IOSCoachMark({ onClose, onNever }: { onClose: () => void; onNever: () => void }) {
+  const bounce = useRef(new Animated.Value(0)).current;
+  const appear = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(appear, { toValue: 1, duration: 280, useNativeDriver: true }).start();
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(bounce, { toValue: 1, duration: 520, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      Animated.timing(bounce, { toValue: 0, duration: 520, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, []);
+  return (
+    <View style={s.coachRoot} pointerEvents="box-none">
+      <Animated.View style={[s.coachBubble, { opacity: appear, transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }] }]}>
+        <TouchableOpacity onPress={onClose} style={s.coachClose} accessibilityLabel="إغلاق">
+          <Ionicons name="close" size={18} color="rgba(255,255,255,0.6)" />
+        </TouchableOpacity>
+        <Text style={s.coachTitle}>ثبّت DTG على جوالك</Text>
+        <View style={s.coachStep}>
+          <View style={s.coachNum}><Text style={s.coachNumText}>1</Text></View>
+          <Text style={s.coachText}>اضغط زر المشاركة </Text>
+          <Ionicons name="share-outline" size={18} color="#7FB2FF" />
+          <Text style={s.coachText}> تحت</Text>
+        </View>
+        <View style={s.coachStep}>
+          <View style={s.coachNum}><Text style={s.coachNumText}>2</Text></View>
+          <Text style={s.coachText}>اختر «إضافة إلى الشاشة الرئيسية» </Text>
+          <Ionicons name="add-circle-outline" size={18} color="#D4BC8A" />
+        </View>
+        <Text style={s.coachHint}>ما لقيت زر المشاركة؟ اضغط ••• تحت، وبعدها «مشاركة».</Text>
+        <TouchableOpacity onPress={onNever}><Text style={s.coachNever}>لا تظهرها مرة ثانية</Text></TouchableOpacity>
+        <View style={s.coachTail} />
+      </Animated.View>
+      <Animated.View style={[s.coachArrow, { transform: [{ translateY: bounce.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }) }] }]}>
+        <Ionicons name="arrow-down" size={24} color="#071729" />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -334,6 +380,18 @@ function FloatingButton({ onPress }: { onPress: () => void }) {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
+  coachRoot:   { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingBottom: 6, zIndex: 9999 },
+  coachBubble: { width: '92%', maxWidth: 380, backgroundColor: '#0B1F36', borderRadius: 18, padding: 16, paddingTop: 14, gap: 10, borderWidth: 1, borderColor: 'rgba(212,188,138,0.35)', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
+  coachClose:  { position: 'absolute', top: 8, left: 8, padding: 6 },
+  coachTitle:  { color: '#fff', fontSize: 16, fontWeight: '800' },
+  coachStep:   { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  coachNum:    { width: 22, height: 22, borderRadius: 11, backgroundColor: '#D4BC8A', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  coachNumText:{ color: '#071729', fontWeight: '800', fontSize: 12 },
+  coachText:   { color: 'rgba(255,255,255,0.92)', fontSize: 14 },
+  coachHint:   { color: 'rgba(255,255,255,0.55)', fontSize: 12, lineHeight: 18 },
+  coachNever:  { color: 'rgba(255,255,255,0.45)', fontSize: 12, textDecorationLine: 'underline' },
+  coachTail:   { position: 'absolute', bottom: -8, alignSelf: 'center', width: 16, height: 16, backgroundColor: '#0B1F36', transform: [{ rotate: '45deg' }], borderRightWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(212,188,138,0.35)' },
+  coachArrow:  { marginTop: 10, width: 40, height: 40, borderRadius: 20, backgroundColor: '#D4BC8A', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 8 },
   // Layout
   root: {
     position: 'absolute', top: 0, bottom: 0, left: 0, right: 0,
