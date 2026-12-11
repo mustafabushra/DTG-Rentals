@@ -19,13 +19,17 @@ import { useDelete } from '../../hooks/useDelete';
 import { ContractStatus } from '../../data/mockData';
 import { trackScreen } from '../../lib/analytics';
 import { useAppTheme } from '../../hooks/useAppTheme';
+import { splitArchive } from '../../domain/services/ArchiveService';
 
 type FilterStatus = 'all' | ContractStatus;
 
 export default function ContractsScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { contracts, tenants, units, properties, canWrite, canDelete, dataLoading } = useApp();
+  const { contracts: allContracts, payments, tenants, units, properties, canWrite, canDelete, dataLoading } = useApp();
+  // العقود اللي خلصت تروح للأرشيف (الإعدادات ← الأرشيف) — القائمة هنا للعقود الحالية بس
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const { current: contracts, archived } = useMemo(() => splitArchive(allContracts, payments, todayIso), [allContracts, payments, todayIso]);
   const { isSmallPhone: cSmallPhone, hPad: cHPad } = useScreenSize();
 
   useEffect(() => { trackScreen('Contracts'); }, []);
@@ -49,7 +53,7 @@ export default function ContractsScreen() {
   }, [contracts]);
   const filterOptions = useMemo(() => [
     { value: 'all', label: `الكل ${contracts.length}` },
-    ...[['active', 'ساري'], ['expired', 'منتهي'], ['terminated', 'أُنهي'], ['cancelled', 'ملغي'], ['pending', 'معلّق']]
+    ...[['active', 'ساري'], ['pending', 'معلّق']]
       .filter(([v]) => statusCounts[v])
       .map(([v, l]) => ({ value: v, label: `${l} ${statusCounts[v]}` })),
   ], [statusCounts, contracts.length]);
@@ -115,6 +119,13 @@ export default function ContractsScreen() {
             />
           ))
         )}
+        {archived.length > 0 && (
+          <TouchableOpacity onPress={() => router.push('/archive' as any)} style={[styles.archiveLink, { borderColor: colors.border, backgroundColor: colors.card }]} activeOpacity={0.8}>
+            <Ionicons name="archive-outline" size={18} color={colors.textSecondary} />
+            <Text style={{ flex: 1, color: colors.textSecondary, fontSize: 14 }}>العقود المنتهية في الأرشيف ({archived.length})</Text>
+            <Ionicons name="chevron-back" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
       </ScrollView>
 
       <ConfirmModal
@@ -142,6 +153,7 @@ export default function ContractsScreen() {
 }
 
 const styles = StyleSheet.create({
+  archiveLink: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 12, padding: 14, borderRadius: 12, borderWidth: 1 },
   container: { flex: 1 },
   header: {
     paddingBottom: 14,

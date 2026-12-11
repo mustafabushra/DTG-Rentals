@@ -326,6 +326,12 @@ export default function SettingsScreen() {
           </>
         )}
 
+        {/* ── الأرشيف (للكل) ── */}
+        <SectionHeader title="البيانات القديمة" />
+        <Group>
+          <Item icon="archive-outline" label="الأرشيف" sub="العقود المنتهية والمستأجرين السابقين ودفعاتهم" onPress={() => router.push('/archive' as any)} />
+        </Group>
+
         {/* ── إدارة النظام ── */}
         {isAdmin && (
           <>

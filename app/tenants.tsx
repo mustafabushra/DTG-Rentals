@@ -1,3 +1,4 @@
+import { splitArchive } from '../domain/services/ArchiveService';
 import React, { useState, useMemo } from 'react';
 import { HubTabs } from '../components/navigation/HubTabs';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
@@ -53,20 +54,22 @@ export default function TenantsScreen() {
     return map;
   }, [tenants, contracts, payments]);
 
+  // المستأجرين السابقين (كل عقودهم في الأرشيف) ينعرضون في صفحة الأرشيف بس
+  const formerIds = useMemo(() => splitArchive(contracts, payments, new Date().toISOString().slice(0, 10)).formerTenantIds, [contracts, payments]);
+
   const filtered = useMemo(() => {
-    return tenants.filter(t => {
+    return tenants.filter(t => !formerIds.has(t.id)).filter(t => {
       const matchSearch = !search || (t.name ?? '').includes(search) || (t.phone ?? '').includes(search);
       // سابق فقط إذا كان له عقود سابقة وليس لديه عقد نشط حالياً
       const isFormer = tenantWithContractIds.has(t.id) && !activeTenantIds.has(t.id);
       const matchFilter = filter === 'all' || (filter === 'active' && !isFormer) || (filter === 'former' && isFormer);
       return matchSearch && matchFilter;
     });
-  }, [tenants, search, filter, activeTenantIds, tenantWithContractIds]);
+  }, [tenants, search, filter, activeTenantIds, tenantWithContractIds, formerIds]);
 
   const filterOptions = [
     { label: 'الكل', value: 'all' },
     { label: 'نشط', value: 'active' },
-    { label: 'سابق', value: 'former' },
   ];
 
   if (dataLoading || secondaryLoading) return <ListSkeleton count={5} />;
@@ -85,6 +88,13 @@ export default function TenantsScreen() {
       <FilterBar options={filterOptions} value={filter} onChange={v => setFilter(v as Filter)} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+        {formerIds.size > 0 && (
+          <TouchableOpacity onPress={() => router.push('/archive?tab=tenants' as any)} style={[styles.archiveLink, { borderColor: colors.border, backgroundColor: colors.card }]} activeOpacity={0.8}>
+            <Ionicons name="archive-outline" size={18} color={colors.textSecondary} />
+            <Text style={{ flex: 1, color: colors.textSecondary, fontSize: 14 }}>المستأجرين السابقين في الأرشيف ({formerIds.size})</Text>
+            <Ionicons name="chevron-back" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
         {filtered.length === 0 ? (
           <EmptyState icon="people-outline" title="لا يوجد مستأجرون" subtitle={search ? 'لا توجد نتائج' : 'ابدأ بإضافة مستأجر'} actionLabel="إضافة مستأجر" onAction={() => router.push('/add-tenant')} />
         ) : (
@@ -172,6 +182,7 @@ export default function TenantsScreen() {
 }
 
 const styles = StyleSheet.create({
+  archiveLink: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 8, marginBottom: 4, padding: 14, borderRadius: 12, borderWidth: 1 },
   container: { flex: 1 },
   card: {
     flexDirection: 'row', alignItems: 'center', padding: Theme.spacing.md,
