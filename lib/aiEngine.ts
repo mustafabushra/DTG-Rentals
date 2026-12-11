@@ -24,7 +24,7 @@ const FIREBASE_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
 // null = ما جرّبنا بعد، false = غير مفعّل (لا نعيد المحاولة كل سؤال)
 let firebaseState: null | false | { model: string } = (() => {
   // لو جرّبنا AI Logic وطلع مو مفعّل، لا نضيّع ثواني نجرّبه كل مرة (نعيد بعد 12 ساعة)
-  try { const t = Number(localStorage.getItem('dtg-ai-fb-off') || 0); if (t && Date.now() - t < 12 * 3600_000) return false; } catch {}
+  try { const t = Number(localStorage.getItem('dtg-ai-fb-off-v2') || 0); if (t && Date.now() - t < 12 * 3600_000) return false; } catch {}
   return null;
 })();
 let keyConfig: AssistantConfig | null | undefined;
@@ -129,7 +129,7 @@ export async function askAI(args: { system: string; context: string; question: s
     } catch (e) {
       if (isNotEnabled(e) || String((e as any)?.message) === 'TIMEOUT') {
         firebaseState = false;
-        try { localStorage.setItem('dtg-ai-fb-off', String(Date.now())); } catch {}
+        try { localStorage.setItem('dtg-ai-fb-off-v2', String(Date.now())); } catch {}
       }
       else console.warn('[ai] firebase', e);
     }
