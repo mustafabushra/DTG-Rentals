@@ -339,6 +339,7 @@ export default function SettingsScreen() {
             <Group>
               <Item icon="people-outline" label="المستخدمون" sub="إضافة موظفين وملاك وتحديد صلاحياتهم" onPress={() => router.push('/user-management')} />
               <Item icon="options-outline" label="أقسام النظام" sub="تشغيل وإيقاف الأقسام" onPress={() => router.push('/system-settings')} />
+              <Item icon="megaphone-outline" label="رسالة لكل المستخدمين" sub="مثلاً: نشتغل على تحديث" onPress={() => router.push('/notice' as any)} />
               <Item icon="sparkles-outline" label="إعدادات المساعد الذكي" onPress={() => router.push('/assistant-settings')} />
               <Item icon="cloud-download-outline" label="النسخ الاحتياطي" onPress={() => router.push('/backup')} />
               <Item icon="bug-outline" label="سجل الأخطاء" sub="الأخطاء اللي صارت عند المستخدمين" onPress={() => router.push('/error-log' as any)} />

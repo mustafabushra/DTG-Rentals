@@ -37,6 +37,8 @@ export interface SystemSettings {
   /** آخر نسخة احتياطية نزّلها أحد (للتذكير الأسبوعي) */
   lastBackupAt?:      string;
   lastBackupBy?:      string;
+  /** رسالة تطلع لكل المستخدمين (وقت التحديثات مثلاً) */
+  notice?:            { enabled: boolean; text: string; tone?: 'info' | 'warning' } | null;
   updatedAt?:         string;
   updatedBy?:         string;
 }

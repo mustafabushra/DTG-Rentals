@@ -46,6 +46,17 @@ export default function ContractsScreen() {
     const p = u ? properties.find(x => x.id === u.propertyId) : undefined;
     return [c.contractNumber, t?.name, u?.number, p?.name].filter(Boolean).join(' ').toLowerCase();
   };
+  // عقود خلص تاريخها بس ما راحت للأرشيف لأن عليها أقساط ما انسدّت — تحتاج قرار
+  const needsDecision = useMemo(() => contracts
+    .filter(c => (c.endDate ?? '') !== '' && (c.endDate ?? '') < todayIso)
+    .map(c => {
+      const unpaid = payments.filter(p => p.contractId === c.id && p.status !== 'paid');
+      const days = Math.round((Date.parse(todayIso) - Date.parse(c.endDate!)) / 86_400_000);
+      return { c, unpaid: unpaid.length, amount: unpaid.reduce((a, p) => a + (Number(p.amount) || 0), 0), days };
+    })
+    .sort((a, b) => b.days - a.days), [contracts, payments, todayIso]);
+  const [showDecision, setShowDecision] = useState(false);
+
   const statusCounts = useMemo(() => {
     const m: Record<string, number> = { all: contracts.length };
     for (const c of contracts) m[c.status] = (m[c.status] ?? 0) + 1;
@@ -95,6 +106,38 @@ export default function ContractsScreen() {
           isWide && { paddingHorizontal: Theme.spacing.base },
         ]}
       >
+        {needsDecision.length > 0 && !search && (
+          <View style={[styles.decision, { backgroundColor: colors.card, borderColor: colors.warning + '60' }]}>
+            <TouchableOpacity onPress={() => setShowDecision(v => !v)} style={styles.decisionHead} activeOpacity={0.8}>
+              <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>{needsDecision.length} {needsDecision.length === 1 ? 'عقد خلص تاريخه' : 'عقود خلص تاريخها'} وتحتاج قرار</Text>
+                <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>عليها أقساط مسجّلة إنها ما انسدّت، فما راحت للأرشيف</Text>
+              </View>
+              <Ionicons name={showDecision ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+            {showDecision && (
+              <>
+                <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 19, paddingHorizontal: 14, paddingBottom: 6 }}>
+                  لكل عقد: لو الأقساط فعلاً انسدّت سجّلها مدفوعة، ولو المستأجر جدّد سوّ تجديد، ولو طلع وعليه فلوس تابعها. بعد ما تنسدّ ينتقل للأرشيف لحاله.
+                </Text>
+                {needsDecision.map(({ c, unpaid, amount, days }) => {
+                  const t = tenants.find(x => x.id === c.tenantId);
+                  const u = units.find(x => x.id === c.unitId);
+                  return (
+                    <TouchableOpacity key={c.id} onPress={() => router.push(`/contract/${c.id}`)} style={[styles.decisionRow, { borderTopColor: colors.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>{t?.name ?? 'مستأجر'}{u ? ` — وحدة ${u.number}` : ''}</Text>
+                        <Text style={{ color: colors.textMuted, fontSize: 12 }}>انتهى من {days} يوم · {unpaid} {unpaid === 1 ? 'قسط' : 'أقساط'} ما انسدّت · {amount.toLocaleString('en-US')} {(c as any).currency ?? ''}</Text>
+                      </View>
+                      <Ionicons name="chevron-back" size={16} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  );
+                })}
+              </>
+            )}
+          </View>
+        )}
         {filteredContracts.length === 0 ? (
           <EmptyState
             icon="document-text-outline"
@@ -153,6 +196,9 @@ export default function ContractsScreen() {
 }
 
 const styles = StyleSheet.create({
+  decision: { marginHorizontal: 16, marginBottom: 10, borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
+  decisionHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
+  decisionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 11, borderTopWidth: 1 },
   archiveLink: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 12, padding: 14, borderRadius: 12, borderWidth: 1 },
   container: { flex: 1 },
   header: {

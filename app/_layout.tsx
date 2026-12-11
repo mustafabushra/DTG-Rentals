@@ -7,6 +7,7 @@ import { SidebarProvider, useSidebar } from '../context/SidebarContext';
 import { FinanceProvider } from '../context/FinanceProvider';
 import { RequestsProvider } from '../context/RequestsProvider';
 import { UpdateBanner } from '../components/ui/UpdateBanner';
+import { NoticeBanner } from '../components/ui/NoticeBanner';
 import { installGlobalErrorHandlers } from '../lib/errorReporter';
 installGlobalErrorHandlers();
 import { useColorScheme, Platform, View, ActivityIndicator, I18nManager } from 'react-native';
@@ -122,7 +123,7 @@ function StackContent() {
       return (
         <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.background }}>
           <WebSidebar />
-          <View style={{ flex: 1 }}>{stack}</View>
+          <View style={{ flex: 1 }}><NoticeBanner topInset={false} />{stack}</View>
           <AiOrb />
         </View>
       );
@@ -136,6 +137,7 @@ function StackContent() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <View style={{ flex: 1 }}>{stack}</View>
+        <NoticeBanner topInset={false} />
         <WebBottomBar />
         <AiOrb />
         <WebDrawer />

@@ -713,6 +713,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           getOne(getActiveOrgId(), 'settings', 'system').then(doc => {
             if (doc && gen === loadGenRef.current) {
               setSystemSettings(prev => ({
+                ...prev,
+                ...(doc as any),
                 modules:            { ...DEFAULT_SYSTEM_SETTINGS.modules, ...(doc.modules ?? {}) },
                 permissions:        { ...DEFAULT_SYSTEM_SETTINGS.permissions, ...(doc.permissions ?? {}) },
                 currency:           doc.currency ?? 'SAR',
