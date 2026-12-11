@@ -1,7 +1,8 @@
 import { roleLabel } from '../utils/roleUtils';
 import { displayLogin } from '../lib/invites';
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Image, Platform, ActivityIndicator } from 'react-native';
+import { makeThumb } from '../lib/imageThumb';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -29,6 +30,31 @@ export default function EditProfileScreen() {
 
   const set = (key: string) => (val: string) => setForm(f => ({ ...f, [key]: val }));
 
+  // الصورة الشخصية: نصغّرها (256px) ونحفظها في ملف المستخدم مباشرة
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const pickPhoto = () => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      setPhotoBusy(true);
+      const r = new FileReader();
+      r.onload = async () => {
+        try {
+          const small = await makeThumb(String(r.result), 256, 0.8);
+          updateProfile({ photo: small } as any);
+        } catch { window.alert('ما قدرت أقرأ الصورة. جرّب صورة ثانية.'); }
+        setPhotoBusy(false);
+      };
+      r.onerror = () => { setPhotoBusy(false); window.alert('ما قدرت أقرأ الصورة.'); };
+      r.readAsDataURL(file);
+    };
+    input.click();
+  };
+  const removePhoto = () => updateProfile({ photo: '' } as any);
+
   const handleSave = () => {
     const e: Record<string, string> = {};
     if (!form.name.trim()) e.name = 'الاسم مطلوب';
@@ -47,16 +73,28 @@ export default function EditProfileScreen() {
       <FormContainer><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {/* Avatar */}
         <View style={styles.avatarSection}>
-          <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
-            <Text style={styles.initials}>{initials}</Text>
-          </View>
-          <TouchableOpacity
-            style={[styles.changeAvatarBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => Alert.alert('قريباً', 'ميزة تغيير الصورة الشخصية ستتوفر في التحديث القادم')}
-          >
-            <Ionicons name="camera-outline" size={16} color={colors.primary} />
-            <Text style={[styles.changeAvatarText, { color: colors.primary }]}>تغيير الصورة</Text>
+          <TouchableOpacity onPress={pickPhoto} activeOpacity={0.85} accessibilityLabel="تغيير الصورة"
+            style={[styles.avatar, { backgroundColor: colors.primary, overflow: 'hidden' }]}>
+            {currentUser.photo
+              ? <Image source={{ uri: currentUser.photo }} style={{ width: '100%', height: '100%' }} />
+              : <Text style={styles.initials}>{initials}</Text>}
+            {photoBusy && <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color="#fff" /></View>}
           </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity
+              style={[styles.changeAvatarBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={pickPhoto} disabled={photoBusy}
+            >
+              <Ionicons name="camera-outline" size={16} color={colors.primary} />
+              <Text style={[styles.changeAvatarText, { color: colors.primary }]}>{currentUser.photo ? 'تغيير الصورة' : 'إضافة صورة'}</Text>
+            </TouchableOpacity>
+            {!!currentUser.photo && (
+              <TouchableOpacity style={[styles.changeAvatarBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={removePhoto}>
+                <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                <Text style={[styles.changeAvatarText, { color: colors.danger }]}>حذف</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         <FormInput label="الاسم الكامل" value={form.name} onChangeText={set('name')} required icon="person-outline" error={errors.name} />

@@ -115,10 +115,12 @@ function SidebarContent({ colors, onNavigate }: { colors: any; onNavigate: (rout
       {/* User Footer: الاسم يفتح الإعدادات، وزر الخروج واضح بجنبه */}
       <View style={[styles.userRow, { borderTopColor: colors.chromeBorder, backgroundColor: colors.chromeRaised, paddingBottom: spacing[3] + Math.max(0, insets.bottom - (typeof window !== 'undefined' ? ((window as any).__dtgBottomGap ?? 0) : 0)) }]}>
         <TouchableOpacity style={styles.userTap} onPress={() => onNavigate('/settings')} activeOpacity={0.8} accessibilityLabel="الإعدادات">
-          <View style={[styles.avatar, { backgroundColor: '#D4BC8A' }]}>
-            <Text style={[styles.avatarText, { color: '#071729' }]}>
-              {(currentUser.name ?? 'م').split(' ').slice(0, 2).map((n: string) => n[0]).join('')}
-            </Text>
+          <View style={[styles.avatar, { backgroundColor: '#D4BC8A', overflow: 'hidden' }]}>
+            {(currentUser as any).photo
+              ? <Image source={{ uri: (currentUser as any).photo }} style={{ width: '100%', height: '100%' }} />
+              : <Text style={[styles.avatarText, { color: '#071729' }]}>
+                  {(currentUser.name ?? 'م').split(' ').slice(0, 2).map((n: string) => n[0]).join('')}
+                </Text>}
           </View>
           <View style={styles.userInfo}>
             <Text style={[styles.userName, { color: colors.chromeText }]} numberOfLines={1}>{currentUser.name}</Text>

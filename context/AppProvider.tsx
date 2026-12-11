@@ -68,7 +68,7 @@ interface AppState {
   dataLoading: boolean;
   secondaryLoading: boolean;
   refreshData: () => void;
-  currentUser: { id: string; name: string; email: string; phone: string; role: string; ownerId?: string; orgId?: string; loginCode?: string; pwChosen?: boolean };
+  currentUser: { id: string; name: string; email: string; phone: string; role: string; ownerId?: string; orgId?: string; loginCode?: string; pwChosen?: boolean; photo?: string };
   theme: ThemeMode;
   notificationPrefs: NotificationPrefs;
   propertyPhotos: Record<string, PropertyPhoto[]>;
@@ -343,7 +343,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     contracts: true, payments: true, documents: true, maintenance: true,
   });
   const [currentUser, setCurrentUser] = useState<{
-    id: string; name: string; email: string; phone: string; role: string; ownerId?: string; orgId?: string; loginCode?: string; pwChosen?: boolean;
+    id: string; name: string; email: string; phone: string; role: string; ownerId?: string; orgId?: string; loginCode?: string; pwChosen?: boolean; photo?: string;
   }>({
     id: '', name: 'مدير النظام', email: '', phone: '', role: 'مدير عام',
   });
@@ -414,7 +414,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               reportError(new Error(`تغيّرت الصلاحية من ${prevCached.role} إلى ${profile.role} (من السيرفر، حساب …${firebaseUser.uid.slice(-4)})`), 'الصلاحيات');
             }
           } catch {}
-          try { localStorage.setItem(cacheKey, JSON.stringify({ name: profile.name, email: profile.email, phone: profile.phone, role: profile.role, ownerId: profile.ownerId ?? null, orgId: profile.orgId ?? null, loginCode: profile.loginCode ?? null, pwChosen: profile.pwChosen ?? null, theme: profile.theme ?? null })); } catch {}
+          try { localStorage.setItem(cacheKey, JSON.stringify({ name: profile.name, email: profile.email, phone: profile.phone, role: profile.role, ownerId: profile.ownerId ?? null, orgId: profile.orgId ?? null, loginCode: profile.loginCode ?? null, pwChosen: profile.pwChosen ?? null, theme: profile.theme ?? null, photo: profile.photo ?? null })); } catch {}
         } else {
           let cached: any = null;
           try { cached = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch {}
@@ -436,6 +436,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           role:    profile?.role    ?? 'viewer',
           loginCode: profile?.loginCode ?? undefined,
           pwChosen:  profile?.pwChosen ?? undefined,
+          photo:     profile?.photo ?? undefined,
           ownerId: profile?.ownerId ?? undefined,
           orgId:   resolvedOrgId,
         }));
@@ -3030,8 +3031,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentUser(prev => ({ ...prev, ...data }));
     // استمر في حفظ التغييرات إلى Firestore
     if (userId) {
-      const { name, phone, role } = data as any;
+      const { name, phone, role, photo } = data as any;
       const toSave: Record<string, string> = {};
+      if (photo !== undefined) toSave.photo = photo;
       if (name  !== undefined) toSave.name  = name;
       if (phone !== undefined) toSave.phone = phone;
       if (role  !== undefined) toSave.role  = role;

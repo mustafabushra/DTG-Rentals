@@ -175,6 +175,7 @@ export async function updateUserProfile(uid: string, data: {
   if (data.phone !== undefined) clean.phone = sanitizeText(data.phone);
   if (data.role  !== undefined) clean.role  = sanitizeText(data.role);
   if (data.theme !== undefined) clean.theme = data.theme;
+  if ((data as any).photo !== undefined) (clean as any).photo = (data as any).photo;
   if (data.notificationPrefs !== undefined) clean.notificationPrefs = data.notificationPrefs;
   if (data.readNotifs !== undefined) clean.readNotifs = data.readNotifs.slice(-500);
 
