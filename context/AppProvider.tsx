@@ -406,7 +406,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // "viewer" مرة و"admin" مرة. الحين: آخر ملف ناجح محفوظ على الجهاز يُستخدم مؤقتاً، ونعيد
         // المحاولة في الخلفية. (الصلاحية الفعلية تفرضها قواعد Firestore، فهذا عرض فقط.)
         const cacheKey = `dtg-profile-${firebaseUser.uid}`;
-        if (profile) {
+        if (profile?.role) {
           // تشخيص: لو الصلاحية من السيرفر غير المحفوظة على الجهاز، نسجّلها في سجل الأخطاء
           try {
             const prevCached = JSON.parse(localStorage.getItem(cacheKey) || 'null');

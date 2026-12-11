@@ -12,7 +12,7 @@ import {
   signInWithPopup,
   type User,
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocFromServer, serverTimestamp } from 'firebase/firestore';
 import { getFirebaseAuth, db } from './firebase';
 import { sanitizeEmail, sanitizeText } from '../utils/sanitize';
 import { validateEmail, validatePassword } from '../utils/validation';
@@ -103,8 +103,20 @@ export async function logoutUser() {
 // ─── جلب بيانات المستخدم ─────────────────────────────────────────────────────
 export async function getUserProfile(uid: string) {
   if (!uid || typeof uid !== 'string') return null;
+  // سبب "يشوف كل شي" اللي يطلع مرة ومرة: الكتابات الجانبية على ملف المستخدم (آخر دخول، المظهر)
+  // تنكتب بـ merge، فلو النسخة المحلية ما فيها الملف كامل، getDoc يرجع نسخة ناقصة فيها
+  // lastSeenAt بس — بدون role ولا name — فيطلع الدور "viewer" والاسم من جوجل.
+  // الحين: نقرأ من السيرفر أول، ولا نقبل أي نسخة ما فيها الدور.
+  try {
+    const s = await getDocFromServer(doc(db, 'users', uid));
+    if (!s.exists()) return null;
+    const d = s.data();
+    if (d?.role) return d;
+  } catch { /* بدون نت: نجرّب النسخة المحلية */ }
   const snap = await getDoc(doc(db, 'users', uid));
-  return snap.exists() ? snap.data() : null;
+  const d = snap.exists() ? snap.data() : null;
+  if (d && !d.role) throw new Error('PARTIAL_PROFILE'); // نسخة ناقصة ⇒ نعتبرها فشل ونستخدم المحفوظ
+  return d;
 }
 
 // ─── إعادة تعيين كلمة المرور ─────────────────────────────────────────────────
