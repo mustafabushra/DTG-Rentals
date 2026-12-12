@@ -180,6 +180,7 @@ export default function Root({ children }: PropsWithChildren) {
               }
               window.__dtgBottomGap = gap;
             }
+            window.__dtgFit = fit;
             fit();
             window.addEventListener('resize', fit);
           })();

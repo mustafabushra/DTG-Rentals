@@ -1,3 +1,4 @@
+import { useBottomGap } from '../../hooks/useBottomGap';
 import React, { useEffect, useRef } from 'react';
 import { roleLabel } from '../../utils/roleUtils';
 import { displayLogin } from '../../lib/invites';
@@ -64,6 +65,7 @@ function SidebarContent({ colors, onNavigate }: { colors: any; onNavigate: (rout
   const { urgentCount } = useSmartNotifications();
   const { pendingCount, canApprove } = useRequests();
   const insets = useSafeAreaInsets();
+  const bottomGap = useBottomGap();
   const modules = systemSettings.modules;
   const ownerMode = isOwner || previewing;
   const main = (ownerMode ? OWNER_NAV : STAFF_NAV).filter(i => !i.moduleKey || modules[i.moduleKey]);
@@ -113,7 +115,7 @@ function SidebarContent({ colors, onNavigate }: { colors: any; onNavigate: (rout
       </View>
 
       {/* User Footer: الاسم يفتح الإعدادات، وزر الخروج واضح بجنبه */}
-      <View style={[styles.userRow, { borderTopColor: colors.chromeBorder, backgroundColor: colors.chromeRaised, paddingBottom: spacing[3] + Math.max(0, insets.bottom - (typeof window !== 'undefined' ? ((window as any).__dtgBottomGap ?? 0) : 0)) }]}>
+      <View style={[styles.userRow, { borderTopColor: colors.chromeBorder, backgroundColor: colors.chromeRaised, paddingBottom: spacing[3] + Math.max(0, insets.bottom - bottomGap) }]}>
         <TouchableOpacity style={styles.userTap} onPress={() => onNavigate('/settings')} activeOpacity={0.8} accessibilityLabel="الإعدادات">
           <View style={[styles.avatar, { backgroundColor: '#D4BC8A', overflow: 'hidden' }]}>
             {(currentUser as any).photo

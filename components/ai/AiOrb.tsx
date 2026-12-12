@@ -3,7 +3,7 @@
  * الضغط عليها يفتح محادثة: أسئلة جاهزة، أو سؤال حر، والجواب من بيانات التطبيق
  * اللي يحق للمستخدم يشوفها فقط. للقراءة فقط — ما ينفّذ أي إجراء.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, ActivityIndicator, Platform, useWindowDimensions,
 } from 'react-native';
@@ -16,12 +16,14 @@ import { shouldShowBottomBar } from '../navigation/WebBottomBar';
 import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
 import { askAI } from '../../lib/aiEngine';
+import { useBottomGap } from '../../hooks/useBottomGap';
 import type { ChatTurn } from '../../lib/assistantClient';
 
 const ORB_SIZE = 54;
-/** اسم المساعد وحرفه اللي يظهر داخل الكرة */
+/** اسم المساعد */
 const ASSISTANT_NAME = 'سند';
-const ASSISTANT_LETTER = 'س';
+/** حجم الكرة لما تستقر في رأس المحادثة */
+const DOCK_SIZE = 40;
 
 const EXTRA_RULES = [
   '',
@@ -57,12 +59,10 @@ function Rich({ text, color, bold }: { text: string; color: string; bold: string
   );
 }
 
-function Orb({ onPress, size = ORB_SIZE, letter }: { onPress?: () => void; size?: number; letter?: string }) {
+function Orb({ onPress, size = ORB_SIZE }: { onPress?: () => void; size?: number }) {
   if (Platform.OS !== 'web') {
     return (
-      <TouchableOpacity disabled={!onPress} onPress={onPress} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#3F7BE0', alignItems: 'center', justifyContent: 'center' }}>
-        {letter ? <Text style={{ color: '#fff', fontSize: size * 0.42, fontWeight: '800' }}>{letter}</Text> : null}
-      </TouchableOpacity>
+      <TouchableOpacity disabled={!onPress} onPress={onPress} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#3F7BE0' }} />
     );
   }
   // كرة زجاجية مضيئة (DOM مباشرة عشان التدرّجات والتوهّج)
@@ -72,9 +72,9 @@ function Orb({ onPress, size = ORB_SIZE, letter }: { onPress?: () => void; size?
     'aria-label': onPress ? `اسأل ${ASSISTANT_NAME}` : undefined,
     tabIndex: onPress ? 0 : undefined,
     onKeyDown: onPress ? (e: any) => { if (e.key === 'Enter' || e.key === ' ') onPress(); } : undefined,
-    className: 'dtg-orb' + (letter ? ' dtg-orb-big' : ''),
+    className: 'dtg-orb',
     style: { width: size, height: size },
-  }, letter ? React.createElement('span', { className: 'dtg-orb-letter', style: { fontSize: size * 0.46 }, 'aria-hidden': true }, letter) : null);
+  });
 }
 
 const ORB_CSS = `
@@ -92,28 +92,32 @@ const ORB_CSS = `
 @keyframes dtgOrbPulse{0%,100%{box-shadow:0 0 0 2px rgba(140,190,255,.35) inset,0 0 14px 3px rgba(64,140,255,.45),0 6px 18px rgba(0,0,0,.35)}
  50%{box-shadow:0 0 0 2px rgba(140,190,255,.45) inset,0 0 26px 8px rgba(64,140,255,.7),0 6px 18px rgba(0,0,0,.35)}}
 @keyframes dtgOrbSpin{to{transform:rotate(360deg)}}
-/* الكرة الكبيرة (شاشة الترحيب): زجاجية فاتحة + حرف منقّط مضيء */
-.dtg-orb-big{display:flex;align-items:center;justify-content:center;cursor:default;
+/* الكرة الكبيرة: تلمع في نص الشاشة، وأول سؤال تطير لرأس المحادثة جنب الاسم */
+.dtg-orb-fly{position:absolute;z-index:5;pointer-events:none;border-radius:50%;
+ transition: top .75s cubic-bezier(.2,.85,.25,1), left .75s cubic-bezier(.2,.85,.25,1), width .75s cubic-bezier(.2,.85,.25,1), height .75s cubic-bezier(.2,.85,.25,1);
+ animation: dtgOrbIn .55s cubic-bezier(.2,.85,.25,1.15) both;}
+.dtg-orb-fly .dtg-orb{width:100%!important;height:100%!important;cursor:default;
+ animation: dtgBigGlow 3s ease-in-out infinite;}
+.dtg-orb-fly.is-center .dtg-orb{animation: dtgBigGlow 3s ease-in-out infinite, dtgOrbFloat 5s ease-in-out infinite;}
+.dtg-orb-fly .dtg-orb{
  background:
-  radial-gradient(circle at 38% 26%, rgba(255,255,255,.55) 0 4%, rgba(255,255,255,0) 30%),
+  radial-gradient(rgba(255,255,255,.28) .7px, transparent 1.2px) 0 0/5px 5px,
   radial-gradient(circle at 70% 78%, rgba(40,80,170,.35) 0 10%, rgba(0,0,0,0) 45%),
-  radial-gradient(circle at 50% 45%, #74acf5 0%, #5a8fe0 40%, #4a78cc 75%, #3d68b8 100%);
- box-shadow: 0 0 0 1px rgba(255,255,255,.35) inset, 0 10px 40px rgba(60,110,200,.35);
- animation: dtgOrbFloat 5s ease-in-out infinite;}
-.dtg-orb-big::before{content:'';position:absolute;inset:0;border-radius:50%;
- background-image: radial-gradient(rgba(255,255,255,.35) 0.7px, transparent 1.1px);
- background-size: 5px 5px; opacity:.55;
- -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 55%, #000 80%);
- mask-image: radial-gradient(circle at 50% 50%, transparent 55%, #000 80%);}
-.dtg-orb-letter{position:relative;z-index:1;font-weight:900;line-height:1.6;margin-top:-.25em;color:#fff;
- font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
- text-shadow: 0 0 6px rgba(255,255,255,.9), 0 0 18px rgba(200,230,255,.8);
- -webkit-mask-image: radial-gradient(circle, #000 62%, rgba(0,0,0,.45) 70%);
- -webkit-mask-size: 3px 3px; mask-image: radial-gradient(circle, #000 62%, rgba(0,0,0,.45) 70%); mask-size: 3px 3px;
- animation: dtgLetterGlow 2.6s ease-in-out infinite;}
+  radial-gradient(circle at 50% 45%, #7db2f7 0%, #5a8fe0 42%, #4a78cc 75%, #3a62b0 100%);}
+/* اللمعة اللي تتحرك: هلال ضوء أبيض يدور على سطح الكرة */
+.dtg-orb-fly .dtg-orb::before{content:'';position:absolute;inset:8%;border-radius:50%;
+ background: conic-gradient(from 0deg, rgba(255,255,255,0) 0deg, rgba(255,255,255,0) 200deg, rgba(235,248,255,.95) 250deg, rgba(255,255,255,.55) 275deg, rgba(255,255,255,0) 320deg);
+ -webkit-mask-image: radial-gradient(circle, transparent 52%, #000 60%, #000 70%, transparent 78%);
+ mask-image: radial-gradient(circle, transparent 52%, #000 60%, #000 70%, transparent 78%);
+ filter: blur(1.5px); animation: dtgOrbSpin 3.6s linear infinite;}
+
+.dtg-orb-fly .dtg-orb::after{opacity:.4}
+@keyframes dtgBigGlow{0%,100%{box-shadow:0 0 0 2px rgba(160,205,255,.35) inset,0 0 22px 6px rgba(64,140,255,.45),0 10px 40px rgba(20,60,160,.35)}
+ 50%{box-shadow:0 0 0 2px rgba(190,225,255,.55) inset,0 0 46px 16px rgba(80,155,255,.75),0 10px 40px rgba(20,60,160,.35)}}
+@keyframes dtgShine{0%,100%{opacity:.35;transform:scale(.96)}50%{opacity:1;transform:scale(1.02)}}
 @keyframes dtgOrbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-@keyframes dtgLetterGlow{0%,100%{opacity:.85}50%{opacity:1}}
-@media (prefers-reduced-motion: reduce){.dtg-orb,.dtg-orb::after,.dtg-orb-big,.dtg-orb-letter{animation:none}}
+@keyframes dtgOrbIn{from{opacity:0;transform:scale(.35)}to{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){.dtg-orb,.dtg-orb::after,.dtg-orb-fly,.dtg-orb-fly .dtg-orb,.dtg-orb-fly .dtg-orb::before{animation:none!important;transition:none!important}}
 `;
 
 export function AiOrb() {
@@ -130,13 +134,45 @@ export function AiOrb() {
   const firstName = fullName.split(/\s+/)[0] || '';
 
   const { open: drawerOpen } = useSidebar();
+  const gap = useBottomGap();
   const [open, setOpen]   = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy]   = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notEnabled, setNotEnabled] = useState(false);
+  const [copied, setCopied] = useState<number | null>(null);
+  const copyText = async (i: number, text: string) => {
+    const plain = text.replace(/\*\*/g, '');
+    try { await (navigator as any).clipboard.writeText(plain); }
+    catch {
+      try { const ta = document.createElement('textarea'); ta.value = plain; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } catch {}
+    }
+    setCopied(i); setTimeout(() => setCopied(c => (c === i ? null : c)), 1800);
+  };
   const scrollRef = useRef<ScrollView>(null);
+  // الكرة الطايرة: في الترحيب تكون في النص، وأول سؤال تنتقل لرأس المحادثة
+  const panelRef = useRef<any>(null);
+  const welcomeSlotRef = useRef<any>(null);
+  const headSlotRef = useRef<any>(null);
+  const [orbRect, setOrbRect] = useState<{ x: number; y: number; s: number } | null>(null);
+  const docked = turns.length > 0 || notEnabled;
+  const { height } = useWindowDimensions();
+  const measureOrb = () => {
+    if (Platform.OS !== 'web') return;
+    const p = panelRef.current, t = (docked ? headSlotRef : welcomeSlotRef).current;
+    if (!p?.getBoundingClientRect || !t?.getBoundingClientRect) return;
+    const pr = p.getBoundingClientRect(), tr = t.getBoundingClientRect();
+    if (!tr.width) return;
+    setOrbRect({ x: tr.left - pr.left, y: tr.top - pr.top, s: tr.width });
+  };
+  useLayoutEffect(() => {
+    if (!open) { setOrbRect(null); return; }
+    measureOrb();
+    const r = requestAnimationFrame(measureOrb);
+    return () => cancelAnimationFrame(r);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, docked, width, height]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined' || document.getElementById('dtg-orb-css')) return;
@@ -159,7 +195,7 @@ export function AiOrb() {
   const p = pathname.replace('/(tabs)', '');
   if (p.startsWith('/login') || p.startsWith('/register') || p.startsWith('/assistant')) return null;
 
-  const gap = typeof window !== 'undefined' ? ((window as any).__dtgBottomGap ?? 0) : 0;
+
   const padBottom = gap > 0 ? Math.max(0, insets.bottom - gap) : insets.bottom;
   const orbBottom = desktop ? 24 : 60 + padBottom + 14;
 
@@ -226,12 +262,13 @@ export function AiOrb() {
       )}
 
       {open && (
-        <View style={[s.panel, panelStyle, { backgroundColor: panelBg, borderColor: desktop ? colors.border : 'transparent', borderWidth: desktop ? 1 : 0 }]} accessibilityViewIsModal>
+        <View ref={panelRef} style={[s.panel, panelStyle, { backgroundColor: panelBg, borderColor: desktop ? colors.border : 'transparent', borderWidth: desktop ? 1 : 0 }]} accessibilityViewIsModal>
           <View style={s.head}>
             <TouchableOpacity onPress={() => setOpen(false)} style={[s.backBtn, { backgroundColor: colors.card }]} accessibilityLabel="رجوع">
               <Ionicons name="chevron-forward" size={26} color={colors.text} />
             </TouchableOpacity>
-            <View style={{ flex: 1 }}>
+            <View ref={headSlotRef} style={{ width: DOCK_SIZE, height: DOCK_SIZE }} />
+            <View style={[{ flex: 1 }, Platform.OS === 'web' ? ({ opacity: docked ? 1 : 0, transitionProperty: 'opacity', transitionDuration: '400ms', transitionDelay: docked ? '450ms' : '0ms' } as any) : null]}>
               <Text style={[s.title, { color: colors.text }]}>{ASSISTANT_NAME}</Text>
               <Text style={[s.sub, { color: colors.textSecondary }]}>المساعد الرقمي</Text>
             </View>
@@ -242,7 +279,7 @@ export function AiOrb() {
             )}
           </View>
 
-          <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={turns.length === 0 && !notEnabled ? { flexGrow: 1, justifyContent: 'center', padding: 18 } : { padding: 14, gap: 10 }} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={scrollRef} style={{ flex: 1 }} onScroll={!docked ? measureOrb : undefined} scrollEventThrottle={16} contentContainerStyle={turns.length === 0 && !notEnabled ? { flexGrow: 1, justifyContent: 'center', padding: 18 } : { padding: 14, gap: 10 }} keyboardShouldPersistTaps="handled">
             {notEnabled ? (
               <View style={[s.notice, { backgroundColor: colors.warningSubtle }]}>
                 <Text style={[s.noticeTitle, { color: colors.warning }]}>المساعد يحتاج تفعيل</Text>
@@ -254,7 +291,9 @@ export function AiOrb() {
               </View>
             ) : turns.length === 0 ? (
               <View style={s.welcome}>
-                <Orb size={bigOrb} letter={ASSISTANT_LETTER} />
+                <View ref={welcomeSlotRef} style={{ width: bigOrb, height: bigOrb }}>
+                  {Platform.OS !== 'web' && <Orb size={bigOrb} />}
+                </View>
                 <Text style={[s.welcomeName, { color: colors.text }]}>{ASSISTANT_NAME}</Text>
                 <Text style={[s.welcomeText, { color: colors.textSecondary }]}>
                   {firstName ? `مرحباً ${firstName}، ` : 'مرحباً، '}اسألني أي شيء عن عقاراتك
@@ -274,6 +313,12 @@ export function AiOrb() {
             ) : (
               <View key={i} style={[s.aiBubble, { backgroundColor: colors.background, borderColor: colors.border }]}>
                 <Rich text={t.text} color={colors.text} bold={colors.text} />
+                <View style={s.actions}>
+                    <TouchableOpacity onPress={() => copyText(i, t.text)} style={s.actBtn} accessibilityLabel="نسخ الرد">
+                      <Ionicons name={copied === i ? 'checkmark' : 'copy-outline'} size={17} color={copied === i ? colors.success : colors.textSecondary} />
+                      <Text style={[s.actText, { color: colors.textSecondary }]}>{copied === i ? 'تم النسخ' : 'نسخ'}</Text>
+                    </TouchableOpacity>
+                  </View>
                 {linksFor(t.text).length > 0 && (
                   <View style={s.links}>
                     {linksFor(t.text).map(l => (
@@ -294,6 +339,12 @@ export function AiOrb() {
             )}
             {error && <Text style={[s.err, { color: colors.danger }]}>{error}</Text>}
           </ScrollView>
+
+          {Platform.OS === 'web' && orbRect && React.createElement('div', {
+            className: 'dtg-orb-fly' + (docked ? '' : ' is-center'),
+            'aria-hidden': true,
+            style: { left: orbRect.x, top: orbRect.y, width: orbRect.s, height: orbRect.s },
+          }, React.createElement('div', { className: 'dtg-orb' }))}
 
           {!notEnabled && (
             <View style={[s.inputRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
@@ -347,6 +398,9 @@ const s = StyleSheet.create({
   link: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 6, maxWidth: 220 },
   linkText: { fontSize: 12, fontWeight: '600' },
   err: { fontSize: 13, textAlign: 'right' },
+  actions: { flexDirection: 'row', gap: 4, marginTop: 8 },
+  actBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 10 },
+  actText: { fontSize: 12, fontWeight: '600' },
   notice: { borderRadius: 14, padding: 14, gap: 6 },
   noticeTitle: { fontSize: 15, fontWeight: '700', textAlign: 'right' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 12, marginTop: 6, paddingVertical: 8, paddingHorizontal: 10, borderWidth: 1, borderRadius: 36 },

@@ -3,6 +3,7 @@
  * و"المزيد" يفتح القائمة الكاملة. يظهر في صفحات الأقسام فقط، ويختفي
  * داخل التفاصيل والنماذج عشان ما يغطي أزرار الحفظ.
  */
+import { useBottomGap } from '../../hooks/useBottomGap';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -37,10 +38,10 @@ export function WebBottomBar() {
   const ownerMode = isOwner || previewing;
   const modules = systemSettings.modules;
 
+  const gap = useBottomGap();
   if (!shouldShowBottomBar(pathname)) return null;
 
   // لو النظام قاصّ جزء من تحت (يرسمه بلون الصفحة)، هذا الجزء أصلاً مكان خط الرجوع ⇒ ما نضيف حشوة فوقه
-  const gap = typeof window !== 'undefined' ? ((window as any).__dtgBottomGap ?? 0) : 0;
   const padBottom = gap > 0 ? Math.max(0, insets.bottom - gap) : insets.bottom;
 
   const overdue = payments.filter(p => p.status === 'overdue').length;
