@@ -20,8 +20,8 @@ import type { ChatTurn } from '../../lib/assistantClient';
 
 const ORB_SIZE = 54;
 /** اسم المساعد وحرفه اللي يظهر داخل الكرة */
-const ASSISTANT_NAME = 'ياسر';
-const ASSISTANT_LETTER = 'ي';
+const ASSISTANT_NAME = 'سند';
+const ASSISTANT_LETTER = 'س';
 
 const EXTRA_RULES = [
   '',
@@ -69,7 +69,7 @@ function Orb({ onPress, size = ORB_SIZE, letter }: { onPress?: () => void; size?
   return React.createElement('div', {
     onClick: onPress,
     role: onPress ? 'button' : undefined,
-    'aria-label': onPress ? 'اسأل المساعد' : undefined,
+    'aria-label': onPress ? `اسأل ${ASSISTANT_NAME}` : undefined,
     tabIndex: onPress ? 0 : undefined,
     onKeyDown: onPress ? (e: any) => { if (e.key === 'Enter' || e.key === ' ') onPress(); } : undefined,
     className: 'dtg-orb' + (letter ? ' dtg-orb-big' : ''),
