@@ -19,6 +19,9 @@ import { askAI } from '../../lib/aiEngine';
 import type { ChatTurn } from '../../lib/assistantClient';
 
 const ORB_SIZE = 54;
+/** اسم المساعد وحرفه اللي يظهر داخل الكرة */
+const ASSISTANT_NAME = 'ياسر';
+const ASSISTANT_LETTER = 'ي';
 
 const EXTRA_RULES = [
   '',
@@ -54,10 +57,12 @@ function Rich({ text, color, bold }: { text: string; color: string; bold: string
   );
 }
 
-function Orb({ onPress, size = ORB_SIZE }: { onPress?: () => void; size?: number }) {
+function Orb({ onPress, size = ORB_SIZE, letter }: { onPress?: () => void; size?: number; letter?: string }) {
   if (Platform.OS !== 'web') {
     return (
-      <TouchableOpacity onPress={onPress} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#2F6BFF' }} />
+      <TouchableOpacity disabled={!onPress} onPress={onPress} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#3F7BE0', alignItems: 'center', justifyContent: 'center' }}>
+        {letter ? <Text style={{ color: '#fff', fontSize: size * 0.42, fontWeight: '800' }}>{letter}</Text> : null}
+      </TouchableOpacity>
     );
   }
   // كرة زجاجية مضيئة (DOM مباشرة عشان التدرّجات والتوهّج)
@@ -67,9 +72,9 @@ function Orb({ onPress, size = ORB_SIZE }: { onPress?: () => void; size?: number
     'aria-label': onPress ? 'اسأل المساعد' : undefined,
     tabIndex: onPress ? 0 : undefined,
     onKeyDown: onPress ? (e: any) => { if (e.key === 'Enter' || e.key === ' ') onPress(); } : undefined,
-    className: 'dtg-orb',
+    className: 'dtg-orb' + (letter ? ' dtg-orb-big' : ''),
     style: { width: size, height: size },
-  });
+  }, letter ? React.createElement('span', { className: 'dtg-orb-letter', style: { fontSize: size * 0.46 }, 'aria-hidden': true }, letter) : null);
 }
 
 const ORB_CSS = `
@@ -87,7 +92,28 @@ const ORB_CSS = `
 @keyframes dtgOrbPulse{0%,100%{box-shadow:0 0 0 2px rgba(140,190,255,.35) inset,0 0 14px 3px rgba(64,140,255,.45),0 6px 18px rgba(0,0,0,.35)}
  50%{box-shadow:0 0 0 2px rgba(140,190,255,.45) inset,0 0 26px 8px rgba(64,140,255,.7),0 6px 18px rgba(0,0,0,.35)}}
 @keyframes dtgOrbSpin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion: reduce){.dtg-orb,.dtg-orb::after{animation:none}}
+/* الكرة الكبيرة (شاشة الترحيب): زجاجية فاتحة + حرف منقّط مضيء */
+.dtg-orb-big{display:flex;align-items:center;justify-content:center;cursor:default;
+ background:
+  radial-gradient(circle at 38% 26%, rgba(255,255,255,.55) 0 4%, rgba(255,255,255,0) 30%),
+  radial-gradient(circle at 70% 78%, rgba(40,80,170,.35) 0 10%, rgba(0,0,0,0) 45%),
+  radial-gradient(circle at 50% 45%, #74acf5 0%, #5a8fe0 40%, #4a78cc 75%, #3d68b8 100%);
+ box-shadow: 0 0 0 1px rgba(255,255,255,.35) inset, 0 10px 40px rgba(60,110,200,.35);
+ animation: dtgOrbFloat 5s ease-in-out infinite;}
+.dtg-orb-big::before{content:'';position:absolute;inset:0;border-radius:50%;
+ background-image: radial-gradient(rgba(255,255,255,.35) 0.7px, transparent 1.1px);
+ background-size: 5px 5px; opacity:.55;
+ -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 55%, #000 80%);
+ mask-image: radial-gradient(circle at 50% 50%, transparent 55%, #000 80%);}
+.dtg-orb-letter{position:relative;z-index:1;font-weight:900;line-height:1.6;margin-top:-.25em;color:#fff;
+ font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+ text-shadow: 0 0 6px rgba(255,255,255,.9), 0 0 18px rgba(200,230,255,.8);
+ -webkit-mask-image: radial-gradient(circle, #000 62%, rgba(0,0,0,.45) 70%);
+ -webkit-mask-size: 3px 3px; mask-image: radial-gradient(circle, #000 62%, rgba(0,0,0,.45) 70%); mask-size: 3px 3px;
+ animation: dtgLetterGlow 2.6s ease-in-out infinite;}
+@keyframes dtgOrbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes dtgLetterGlow{0%,100%{opacity:.85}50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){.dtg-orb,.dtg-orb::after,.dtg-orb-big,.dtg-orb-letter{animation:none}}
 `;
 
 export function AiOrb() {
@@ -97,7 +123,8 @@ export function AiOrb() {
   const { width } = useWindowDimensions();
   const desktop = width >= 1024;
   const app = useApp();
-  const { properties, units, contracts, tenants, payments, bookings, isOwner, previewing, isAuthenticated, isAdmin, systemSettings } = app as any;
+  const { properties, units, contracts, tenants, payments, bookings, isOwner, previewing, isAuthenticated, isAdmin, systemSettings, currentUser } = app as any;
+  const firstName = String(currentUser?.name ?? '').trim().split(/\s+/)[0] || '';
 
   const { open: drawerOpen } = useSidebar();
   const [open, setOpen]   = useState(false);
@@ -181,8 +208,10 @@ export function AiOrb() {
   };
 
   const panelStyle = desktop
-    ? { left: 24, bottom: 24 + ORB_SIZE + 14, width: 400, height: 580, borderRadius: 20 }
-    : { left: 0, right: 0, bottom: 0, height: '82%' as any, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingBottom: padBottom };
+    ? { left: 24, bottom: 24 + ORB_SIZE + 14, width: 400, height: 640, borderRadius: 24 }
+    : { left: 0, right: 0, top: 0, bottom: 0, paddingTop: insets.top, paddingBottom: padBottom };
+  const bigOrb = desktop ? 150 : Math.min(220, Math.round(width * 0.48));
+  const panelBg = colors.background;
 
   return (
     <>
@@ -191,24 +220,23 @@ export function AiOrb() {
       )}
 
       {open && (
-        <View style={[s.panel, panelStyle, { backgroundColor: colors.card, borderColor: colors.border }]} accessibilityViewIsModal>
-          <View style={[s.head, { borderBottomColor: colors.border }]}>
-            <Orb size={30} />
+        <View style={[s.panel, panelStyle, { backgroundColor: panelBg, borderColor: desktop ? colors.border : 'transparent', borderWidth: desktop ? 1 : 0 }]} accessibilityViewIsModal>
+          <View style={s.head}>
+            <TouchableOpacity onPress={() => setOpen(false)} style={[s.backBtn, { backgroundColor: colors.card }]} accessibilityLabel="رجوع">
+              <Ionicons name="chevron-forward" size={26} color={colors.text} />
+            </TouchableOpacity>
             <View style={{ flex: 1 }}>
-              <Text style={[s.title, { color: colors.text }]}>اسأل عن عقاراتك</Text>
-              <Text style={[s.sub, { color: colors.textMuted }]}>يجاوب من بيانات التطبيق، وما يغيّر شي</Text>
+              <Text style={[s.title, { color: colors.text }]}>{ASSISTANT_NAME}</Text>
+              <Text style={[s.sub, { color: colors.textSecondary }]}>المساعد الرقمي</Text>
             </View>
             {turns.length > 0 && (
               <TouchableOpacity onPress={() => { setTurns([]); setError(null); }} style={s.iconBtn} accessibilityLabel="محادثة جديدة">
-                <Ionicons name="refresh-outline" size={20} color={colors.textSecondary} />
+                <Ionicons name="refresh-outline" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
             )}
-            <TouchableOpacity onPress={() => setOpen(false)} style={s.iconBtn} accessibilityLabel="إغلاق">
-              <Ionicons name="close" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
           </View>
 
-          <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 10 }} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={turns.length === 0 && !notEnabled ? { flexGrow: 1, justifyContent: 'center', padding: 18 } : { padding: 14, gap: 10 }} keyboardShouldPersistTaps="handled">
             {notEnabled ? (
               <View style={[s.notice, { backgroundColor: colors.warningSubtle }]}>
                 <Text style={[s.noticeTitle, { color: colors.warning }]}>المساعد يحتاج تفعيل</Text>
@@ -219,15 +247,20 @@ export function AiOrb() {
                 </Text>
               </View>
             ) : turns.length === 0 ? (
-              <>
-                <Text style={[s.hint, { color: colors.textSecondary }]}>جرّب سؤال من هذي، أو اكتب سؤالك:</Text>
-                {suggestions.map(q => (
-                  <TouchableOpacity key={q} onPress={() => ask(q)} style={[s.chip, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                    <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.primary} />
-                    <Text style={[s.chipText, { color: colors.text }]}>{q}</Text>
-                  </TouchableOpacity>
-                ))}
-              </>
+              <View style={s.welcome}>
+                <Orb size={bigOrb} letter={ASSISTANT_LETTER} />
+                <Text style={[s.welcomeName, { color: colors.text }]}>{ASSISTANT_NAME}</Text>
+                <Text style={[s.welcomeText, { color: colors.textSecondary }]}>
+                  {firstName ? `مرحباً ${firstName}، ` : 'مرحباً، '}اسألني أي شيء عن عقاراتك
+                </Text>
+                <View style={s.chipsWrap}>
+                  {suggestions.map(q => (
+                    <TouchableOpacity key={q} onPress={() => ask(q)} style={[s.chip, { borderColor: colors.border, backgroundColor: colors.card }]}>
+                      <Text style={[s.chipText, { color: colors.text }]}>{q}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
             ) : turns.map((t, i) => t.role === 'user' ? (
               <View key={i} style={[s.userBubble, { backgroundColor: colors.primary }]}>
                 <Text style={[s.msgText, { color: '#fff' }]}>{t.text}</Text>
@@ -257,20 +290,20 @@ export function AiOrb() {
           </ScrollView>
 
           {!notEnabled && (
-            <View style={[s.inputRow, { borderTopColor: colors.border }]}>
+            <View style={[s.inputRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
               <TextInput
                 value={draft}
                 onChangeText={setDraft}
-                placeholder="اكتب سؤالك…"
+                placeholder="اسألني"
                 placeholderTextColor={colors.textMuted}
-                style={[s.input, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]}
+                style={[s.input, { color: colors.text }]}
                 onSubmitEditing={() => ask(draft)}
                 returnKeyType="send"
                 editable={!busy}
                 multiline={false}
               />
-              <TouchableOpacity onPress={() => ask(draft)} disabled={busy || !draft.trim()} style={[s.send, { backgroundColor: colors.primary, opacity: busy || !draft.trim() ? 0.4 : 1 }]} accessibilityLabel="إرسال">
-                <Ionicons name="arrow-up" size={20} color="#fff" />
+              <TouchableOpacity onPress={() => ask(draft)} disabled={busy || !draft.trim()} style={[s.send, { backgroundColor: busy || !draft.trim() ? '#C3C9F7' : '#5B6CF0' }]} accessibilityLabel="إرسال">
+                <Ionicons name="arrow-up" size={24} color="#fff" />
               </TouchableOpacity>
             </View>
           )}
@@ -288,13 +321,18 @@ export function AiOrb() {
 
 const s = StyleSheet.create({
   panel: { position: 'absolute', zIndex: 65, borderWidth: 1, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 8 } },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1 },
-  title: { fontSize: 16, fontWeight: '700', textAlign: 'right' },
-  sub: { fontSize: 12, textAlign: 'right', marginTop: 2 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  backBtn: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  title: { fontSize: 19, fontWeight: '800', textAlign: 'right' },
+  sub: { fontSize: 14, textAlign: 'right', marginTop: 2 },
+  welcome: { alignItems: 'center', gap: 10 },
+  welcomeName: { fontSize: 24, fontWeight: '800', textAlign: 'center', marginTop: 22 },
+  welcomeText: { fontSize: 16, textAlign: 'center', lineHeight: 26 },
+  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 18 },
   iconBtn: { padding: 6 },
   hint: { fontSize: 13, textAlign: 'right' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
-  chipText: { fontSize: 14, flex: 1, textAlign: 'right' },
+  chip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 8 },
+  chipText: { fontSize: 13, textAlign: 'center' },
   userBubble: { alignSelf: 'flex-start', maxWidth: '85%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9 },
   aiBubble: { alignSelf: 'stretch', borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -305,7 +343,7 @@ const s = StyleSheet.create({
   err: { fontSize: 13, textAlign: 'right' },
   notice: { borderRadius: 14, padding: 14, gap: 6 },
   noticeTitle: { fontSize: 15, fontWeight: '700', textAlign: 'right' },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderTopWidth: 1 },
-  input: { flex: 1, borderWidth: 1, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, textAlign: 'right' },
-  send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 12, marginTop: 6, paddingVertical: 8, paddingHorizontal: 10, borderWidth: 1, borderRadius: 36 },
+  input: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, textAlign: 'right', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null) },
+  send: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
 });
