@@ -124,7 +124,10 @@ export function AiOrb() {
   const desktop = width >= 1024;
   const app = useApp();
   const { properties, units, contracts, tenants, payments, bookings, isOwner, previewing, isAuthenticated, isAdmin, systemSettings, currentUser } = app as any;
-  const firstName = String(currentUser?.name ?? '').trim().split(/\s+/)[0] || '';
+  // الاسم الأول من حساب المستخدم (نتجاهل الأسماء الافتراضية)
+  const rawName = String(currentUser?.name ?? '').trim();
+  const fullName = ['مدير النظام', 'مستخدم'].includes(rawName) ? '' : rawName;
+  const firstName = fullName.split(/\s+/)[0] || '';
 
   const { open: drawerOpen } = useSidebar();
   const [open, setOpen]   = useState(false);
@@ -179,7 +182,10 @@ export function AiOrb() {
       else setTurns(prev => { const n = prev.slice(); n[n.length - 1] = { role: 'model', text: full }; return n; });
       scrollRef.current?.scrollToEnd({ animated: false });
     };
-    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES, context, question: q, history, onDelta });
+    const userRule = fullName
+      ? `\n- اسمك "${ASSISTANT_NAME}"، والمستخدم اللي تكلمه اسمه "${fullName}". ناده باسمه الأول "${firstName}" بشكل طبيعي (مو في كل رد).`
+      : `\n- اسمك "${ASSISTANT_NAME}".`;
+    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + userRule, context, question: q, history, onDelta });
     setBusy(false);
     if (res.ok) {
       setTurns(prev => {
