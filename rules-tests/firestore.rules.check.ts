@@ -49,6 +49,7 @@ beforeAll(async () => {
     await put('settings', 'assistant', { apiKey: 'SECRET' });
     await put('settings', 'system', { currency: 'SAR' });
     await put('errorLogs', 'e1', { message: 'x', userId: 'admin' });
+    await put('aiChats', 'chatA', { userId: 'ownerA', title: 'سؤال', turns: [{ role: 'user', text: 'كم دخلي؟' }], at: 1 });
     await setDoc(doc(f, `orgs/${ORG}/auditLogs/l1`), { details: 'x' });
   });
 });
@@ -177,5 +178,23 @@ describe('سجل الأخطاء', () => {
   it('أي عضو يرسل تقرير باسمه بس', async () => {
     await assertSucceeds(setDoc(d('ownerA', 'errorLogs', 'eA'), { message: 'boom', userId: 'ownerA' }));
     await assertFails(setDoc(d('ownerA', 'errorLogs', 'eB'), { message: 'boom', userId: 'admin' }));
+  });
+});
+
+describe('محادثات سند', () => {
+  it('صاحب المحادثة بس يقراها، حتى المدير لا', async () => {
+    await assertSucceeds(getDoc(d('ownerA', 'aiChats', 'chatA')));
+    await assertFails(getDoc(d('ownerB', 'aiChats', 'chatA')));
+    await assertFails(getDoc(d('admin', 'aiChats', 'chatA')));
+    await assertFails(getDoc(d('outsider', 'aiChats', 'chatA')));
+  });
+  it('قائمة محادثاتي بس', async () => {
+    await assertSucceeds(getDocs(query(c('ownerA', 'aiChats'), where('userId', '==', 'ownerA'))));
+    await assertFails(getDocs(c('admin', 'aiChats')));
+  });
+  it('يحفظ باسمه بس', async () => {
+    await assertSucceeds(setDoc(d('ownerB', 'aiChats', 'chatB'), { userId: 'ownerB', title: 'x', turns: [], at: 2 }));
+    await assertFails(setDoc(d('ownerB', 'aiChats', 'chatX'), { userId: 'ownerA', title: 'x', turns: [], at: 2 }));
+    await assertFails(setDoc(d('ownerB', 'aiChats', 'chatA'), { userId: 'ownerB', title: 'x', turns: [], at: 3 }));
   });
 });

@@ -17,6 +17,7 @@ import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
 import { askAI } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
+import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
 
 const ORB_SIZE = 54;
@@ -137,6 +138,11 @@ export function AiOrb() {
   const gap = useBottomGap();
   const [open, setOpen]   = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+  // سجل المحادثات: محادثات المستخدم نفسه بس، آخر 20
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [chats, setChats] = useState<AiChat[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy]   = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +162,7 @@ export function AiOrb() {
   const welcomeSlotRef = useRef<any>(null);
   const headSlotRef = useRef<any>(null);
   const [orbRect, setOrbRect] = useState<{ x: number; y: number; s: number } | null>(null);
-  const docked = turns.length > 0 || notEnabled;
+  const docked = turns.length > 0 || notEnabled || showHistory;
   const { height } = useWindowDimensions();
   const measureOrb = () => {
     if (Platform.OS !== 'web') return;
@@ -229,12 +235,32 @@ export function AiOrb() {
         if (streaming) n[n.length - 1] = { role: 'model', text: res.answer }; else n.push({ role: 'model', text: res.answer });
         return n;
       });
+      // نحفظ المحادثة في السجل (بدون ما نعطّل المستخدم لو فشل الحفظ)
+      const id = chatId ?? newChatId();
+      if (!chatId) setChatId(id);
+      const all: ChatTurn[] = [...history, { role: 'user', text: q }, { role: 'model', text: res.answer }];
+      saveChat(id, all).then(saved => {
+        if (saved) setChats(prev => [saved, ...prev.filter(c => c.id !== id)].slice(0, 20));
+      }).catch(() => {});
     } else if (res.code === 'NOT_ENABLED') { setNotEnabled(true); setTurns(prev => prev.slice(0, -1)); }
     else {
       if (streaming) setTurns(prev => prev.slice(0, -1));
       setError(res.message);
     }
     scrollEnd();
+  };
+
+  const newChat = () => { setTurns([]); setError(null); setChatId(null); setShowHistory(false); };
+  const openHistory = async () => {
+    setShowHistory(true); setError(null); setHistoryLoading(true);
+    try { setChats(await listMyChats()); } catch { /* نعرض اللي عندنا */ }
+    setHistoryLoading(false);
+  };
+  const openChat = (c: AiChat) => { setTurns(c.turns); setChatId(c.id); setShowHistory(false); setError(null); scrollEnd(); };
+  const removeChat = (id: string) => {
+    setChats(prev => prev.filter(c => c.id !== id));
+    if (chatId === id) { setChatId(null); setTurns([]); }
+    deleteChat(id).catch(() => {});
   };
 
   /** روابط تفتح المستأجر/العقار اللي ذكره الجواب */
@@ -272,13 +298,38 @@ export function AiOrb() {
               <Text style={[s.title, { color: colors.text }]}>{ASSISTANT_NAME}</Text>
               <Text style={[s.sub, { color: colors.textSecondary }]}>المساعد الرقمي</Text>
             </View>
-            {turns.length > 0 && (
-              <TouchableOpacity onPress={() => { setTurns([]); setError(null); }} style={s.iconBtn} accessibilityLabel="محادثة جديدة">
-                <Ionicons name="refresh-outline" size={22} color={colors.textSecondary} />
+            {!notEnabled && (
+              <TouchableOpacity onPress={showHistory ? () => setShowHistory(false) : openHistory} style={s.iconBtn} accessibilityLabel={showHistory ? 'رجوع للمحادثة' : 'المحادثات السابقة'}>
+                <Ionicons name={showHistory ? 'chatbubble-ellipses-outline' : 'time-outline'} size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            )}
+            {(turns.length > 0 || showHistory) && (
+              <TouchableOpacity onPress={newChat} style={s.iconBtn} accessibilityLabel="محادثة جديدة">
+                <Ionicons name="create-outline" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
             )}
           </View>
 
+          {showHistory ? (
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 8 }}>
+              <Text style={[s.histHead, { color: colors.textSecondary }]}>محادثاتك السابقة (آخر 20)</Text>
+              {historyLoading && chats.length === 0 ? (
+                <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
+              ) : chats.length === 0 ? (
+                <Text style={[s.histEmpty, { color: colors.textMuted }]}>ما عندك محادثات محفوظة للحين. اسأل سند وتنحفظ هنا.</Text>
+              ) : chats.map(c => (
+                <View key={c.id} style={[s.histItem, { borderColor: c.id === chatId ? colors.primary : colors.border, backgroundColor: colors.card }]}>
+                  <TouchableOpacity style={{ flex: 1 }} onPress={() => openChat(c)} accessibilityLabel={`فتح: ${c.title}`}>
+                    <Text style={[s.histTitle, { color: colors.text }]} numberOfLines={1}>{c.title}</Text>
+                    <Text style={[s.histMeta, { color: colors.textMuted }]}>{chatWhen(c.at)} · {Math.ceil(c.turns.length / 2)} سؤال</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => removeChat(c.id)} style={s.iconBtn} accessibilityLabel="حذف المحادثة">
+                    <Ionicons name="trash-outline" size={19} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+          ) : (
           <ScrollView ref={scrollRef} style={{ flex: 1 }} onScroll={!docked ? measureOrb : undefined} scrollEventThrottle={16} contentContainerStyle={turns.length === 0 && !notEnabled ? { flexGrow: 1, justifyContent: 'center', padding: 18 } : { padding: 14, gap: 10 }} keyboardShouldPersistTaps="handled">
             {notEnabled ? (
               <View style={[s.notice, { backgroundColor: colors.warningSubtle }]}>
@@ -339,6 +390,7 @@ export function AiOrb() {
             )}
             {error && <Text style={[s.err, { color: colors.danger }]}>{error}</Text>}
           </ScrollView>
+          )}
 
           {Platform.OS === 'web' && orbRect && React.createElement('div', {
             className: 'dtg-orb-fly' + (docked ? '' : ' is-center'),
@@ -346,7 +398,7 @@ export function AiOrb() {
             style: { left: orbRect.x, top: orbRect.y, width: orbRect.s, height: orbRect.s },
           }, React.createElement('div', { className: 'dtg-orb' }))}
 
-          {!notEnabled && (
+          {!notEnabled && !showHistory && (
             <View style={[s.inputRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
               <TextInput
                 value={draft}
@@ -398,6 +450,11 @@ const s = StyleSheet.create({
   link: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 6, maxWidth: 220 },
   linkText: { fontSize: 12, fontWeight: '600' },
   err: { fontSize: 13, textAlign: 'right' },
+  histHead: { fontSize: 13, fontWeight: '700', textAlign: 'right', marginBottom: 4 },
+  histEmpty: { fontSize: 14, textAlign: 'center', marginTop: 30, lineHeight: 22 },
+  histItem: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 },
+  histTitle: { fontSize: 15, fontWeight: '600', textAlign: 'right' },
+  histMeta: { fontSize: 12, textAlign: 'right', marginTop: 3 },
   actions: { flexDirection: 'row', gap: 4, marginTop: 8 },
   actBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 10 },
   actText: { fontSize: 12, fontWeight: '600' },
