@@ -212,6 +212,7 @@ export default function Root({ children }: PropsWithChildren) {
         {/* ── شاشة الافتتاح: تظهر من أول جزء من الثانية (قبل ما ينزل كود التطبيق)، مثل التطبيقات الحقيقية،
              وتختفي بتلاشي ناعم أول ما يجهز التطبيق (window.__dtgHideBoot من app/_layout.tsx) ── */}
         <div id="dtg-boot" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `
+          <style id="dtg-boot-bg">html,body{background:#021C36!important}</style>
           <style>
             #dtg-boot{position:fixed;inset:0;z-index:2147483000;background:#021C36;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;transition:opacity .35s ease, transform .35s ease;}
             #dtg-boot.out{opacity:0;transform:scale(1.04);pointer-events:none}
@@ -230,7 +231,9 @@ export default function Root({ children }: PropsWithChildren) {
             var done=false;
             window.__dtgHideBoot=function(){
               if(done)return;done=true;
-              var el=document.getElementById('dtg-boot');if(!el)return;
+              var bg=document.getElementById('dtg-boot-bg');
+              var el=document.getElementById('dtg-boot');if(!el){if(bg)bg.remove();return;}
+              setTimeout(function(){if(bg)bg.remove();},380);
               el.classList.add('out');setTimeout(function(){el.remove();},380);
             };
             setTimeout(window.__dtgHideBoot,10000);
