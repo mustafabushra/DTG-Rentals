@@ -232,6 +232,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [dataLoading, setDataLoading]     = useState(true);
   const [secondaryLoading, setSecondaryLoading] = useState(true);
+  // فتح فوري: لو عندنا نسخة محلية من بيانات هالمستخدم، نعرضها على طول بدل شاشات التحميل،
+  // والتحديث من السيرفر يصير في الخلفية بدون ما يحس فيه.
+  const [hydratedUid, setHydratedUid] = useState<string | null>(null);
   const [userId, setUserId]               = useState<string | null>(null);
   // Tracks whether initial hydration is complete — prevents overwriting cache with empty state
   const hydrated = useRef(false);
@@ -388,6 +391,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUserId(firebaseUser.uid);
       setIsAuthenticated(true);
 
+      // ── فتح فوري: الملف والبيانات المحفوظة على الجهاز قبل أي طلب للسيرفر ──
+      let hydratedEarly = false;
+      try {
+        const early: any = JSON.parse(localStorage.getItem(`dtg-profile-${firebaseUser.uid}`) || 'null');
+        if (early?.role) {
+          setCurrentUser(prev => ({
+            ...prev,
+            id: firebaseUser.uid,
+            name: early.name || prev.name,
+            email: early.email ?? prev.email,
+            phone: early.phone ?? prev.phone,
+            role: early.role,
+            loginCode: early.loginCode ?? undefined,
+            pwChosen: early.pwChosen ?? undefined,
+            photo: early.photo ?? undefined,
+            ownerId: early.ownerId ?? undefined,
+            orgId: early.orgId || 'main',
+          }));
+          await unlockCache(firebaseUser.uid);
+          if (gen !== loadGenRef.current) return;
+          if (cacheHasData(firebaseUser.uid)) {
+            const c0 = loadCache(firebaseUser.uid);
+            if (c0.owners?.length)      setOwners(c0.owners as Owner[]);
+            if (c0.properties?.length)  setProperties(c0.properties as Property[]);
+            if (c0.units?.length)       setUnits(c0.units as Unit[]);
+            if (c0.contracts?.length)   setContracts(c0.contracts as Contract[]);
+            if (c0.tenants?.length)     setTenants(c0.tenants as Tenant[]);
+            if (c0.payments?.length)    setPayments(c0.payments as Payment[]);
+            if (c0.maintenance?.length) setMaintenance(c0.maintenance as Maintenance[]);
+            if ((c0 as any).attachments?.length) setAttachments((c0 as any).attachments as Attachment[]);
+            if ((c0 as any).cities?.length) setCities((c0 as any).cities);
+            setHydratedUid(firebaseUser.uid);
+            hydratedEarly = true;
+          }
+        }
+      } catch { /* نكمل التحميل العادي */ }
+
       // تحميل بيانات الملف الشخصي من Firestore
       // المؤسسة الافتراضية = uid (للحسابات الجديدة)، وتُستبدل بقيمة البروفايل إن وُجدت
       let resolvedOrgId = firebaseUser.uid;
@@ -510,9 +550,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // ── Hydrate from cache immediately so the UI never shows empty ──────────
       const uid = firebaseUser.uid;
       // النسخة المحلية مشفّرة على الجهاز — نفكها للذاكرة قبل القراءة
-      await unlockCache(uid);
+      if (!hydratedEarly) await unlockCache(uid);
       if (gen !== loadGenRef.current) return;
-      if (cacheHasData(uid)) {
+      if (!hydratedEarly && cacheHasData(uid)) {
         const cached = loadCache(uid);
         if (cached.owners?.length)      setOwners(cached.owners as Owner[]);
         if (cached.properties?.length)  setProperties(cached.properties as Property[]);
@@ -522,6 +562,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (cached.payments?.length)    setPayments(cached.payments as Payment[]);
         if (cached.maintenance?.length) setMaintenance(cached.maintenance as Maintenance[]);
       if ((cached as any).attachments?.length) setAttachments((cached as any).attachments as Attachment[]);
+        setHydratedUid(uid);
         console.log('[DATA_LOADED] cache hydrated');
       }
 
@@ -3179,7 +3220,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       bookings:    visibleBookings,
       auditLogs:   visibleAuditLogs,
       loadAllAuditLogs,
-      calendarEvents, attachments: visibleAttachments, isAuthenticated, dataLoading, secondaryLoading,
+      calendarEvents, attachments: visibleAttachments, isAuthenticated,
+      // مع وجود نسخة محلية ما نعرض هياكل التحميل — البيانات تظهر والتحديث بالخلفية
+      dataLoading: dataLoading && hydratedUid !== userId,
+      secondaryLoading: secondaryLoading && hydratedUid !== userId,
       currentUser, kpis,
       canWrite, canDelete, isAdmin, isOwner, resolvedScheme, externalOwnedUnits, financialUnitIds,
       theme, notificationPrefs, propertyPhotos, unitPhotos,

@@ -19,7 +19,21 @@ export type AiResult =
   | { ok: false; code: 'NOT_ENABLED' | 'ERROR'; message: string };
 
 /** نماذج تُجرَّب بالترتيب في Firebase AI Logic. الأول اسم مستعار لأحدث flash فلا يتعفّن. */
-const FIREBASE_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
+const FIREBASE_MODELS = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash'];
+
+/**
+ * السرعة: "التفكير" في نماذج flash يأخر أول حرف ثواني. نطفيه (أو نخليه أقل شي)،
+ * ولو نموذج رفض الإعداد نرجع بدونه ونتذكّر.
+ */
+let THINK_OFF_OK = true;
+function thinkingFor(model: string, rest = false): Record<string, unknown> | undefined {
+  if (!THINK_OFF_OK) return undefined;
+  if (/2\.5|2\.0|1\.5/.test(model)) return { thinkingBudget: 0 };
+  return { thinkingLevel: rest ? 'minimal' : 'MINIMAL' };
+}
+function isBadRequest(e: unknown): boolean {
+  return /400|INVALID_ARGUMENT|thinking/i.test(String((e as any)?.message ?? e));
+}
 
 // null = ما جرّبنا بعد، false = غير مفعّل (لا نعيد المحاولة كل سؤال)
 let firebaseState: null | false | { model: string } = (() => {
@@ -46,7 +60,7 @@ function isModelMissing(e: unknown): boolean {
   return /404|not found|is not supported|NOT_FOUND/i.test(s) && !/config/i.test(s);
 }
 
-async function viaFirebase(system: string, context: string, question: string, history: ChatTurn[]): Promise<string> {
+async function viaFirebase(system: string, context: string, question: string, history: ChatTurn[], onDelta?: (full: string) => void): Promise<string> {
   const { getAI, getGenerativeModel, GoogleAIBackend } = await import('firebase/ai');
   const ai = getAI(app, { backend: new GoogleAIBackend() });
   const contents = [
@@ -58,20 +72,37 @@ async function viaFirebase(system: string, context: string, question: string, hi
   const fbModels = firebaseState && typeof firebaseState === 'object' ? [firebaseState.model] : FIREBASE_MODELS;
   let last: unknown;
   for (const model of fbModels) {
-    try {
-      const m = getGenerativeModel(ai, {
-        model,
-        systemInstruction: system,
-        generationConfig: { temperature: 0.2, maxOutputTokens: 1536 },
-      });
-      const res = await m.generateContent({ contents } as any);
-      const text = res.response.text().trim();
-      if (!text) throw new Error('EMPTY');
-      firebaseState = { model };
-      return text;
-    } catch (e) {
-      last = e;
-      if (!isModelMissing(e)) throw e;
+    for (let tryThink = 0; tryThink < 2; tryThink++) {
+      try {
+        const thinkingConfig = thinkingFor(model);
+        const m = getGenerativeModel(ai, {
+          model,
+          systemInstruction: system,
+          generationConfig: { temperature: 0.2, maxOutputTokens: 1536, ...(thinkingConfig ? { thinkingConfig } : {}) } as any,
+        });
+        let text = '';
+        if (onDelta) {
+          // بث: أول كلمات توصل خلال ثانية تقريباً بدل انتظار الرد كامل
+          const res = await m.generateContentStream({ contents } as any);
+          for await (const chunk of res.stream) {
+            let piece = '';
+            try { piece = chunk.text(); } catch { piece = ''; }
+            if (piece) { text += piece; onDelta(text); }
+          }
+        } else {
+          const res = await m.generateContent({ contents } as any);
+          text = res.response.text();
+        }
+        text = text.trim();
+        if (!text) throw new Error('EMPTY');
+        firebaseState = { model };
+        return text;
+      } catch (e) {
+        last = e;
+        if (tryThink === 0 && THINK_OFF_OK && isBadRequest(e) && !isNotEnabled(e)) { THINK_OFF_OK = false; continue; }
+        if (!isModelMissing(e)) throw e;
+        break;
+      }
     }
   }
   throw last;
@@ -123,7 +154,12 @@ export async function askAI(args: { system: string; context: string; question: s
 
   if (firebaseState !== false) {
     try {
-      const answer = await withTimeout(viaFirebase(args.system, args.context, args.question, history), 8_000);
+      // مهلة لأول حرف (مو للرد كامل): لو النموذج ما بدأ خلال 8 ثواني ننتقل للطريق الثاني
+      let started = false;
+      const onDelta = args.onDelta ? (full: string) => { started = true; args.onDelta!(full); } : undefined;
+      const run = viaFirebase(args.system, args.context, args.question, history, onDelta);
+      let answer = await withTimeout(run, 8_000);
+      if (answer === null && started) answer = await run;
       if (answer === null) throw new Error('TIMEOUT');
       return { ok: true, answer, via: 'firebase' };
     } catch (e) {
@@ -153,8 +189,14 @@ export async function askAI(args: { system: string; context: string; question: s
         ],
         generationConfig: { temperature: 0.2, maxOutputTokens: 1536 },
       });
+      const bodyFor = (model: string) => {
+        const tc = thinkingFor(model, true);
+        if (!tc) return body;
+        const j = JSON.parse(body); j.generationConfig.thinkingConfig = tc; return JSON.stringify(j);
+      };
       for (const model of models) {
-        const r = await streamKey(keyConfig.apiKey, model, body, args.onDelta);
+        let r = await streamKey(keyConfig.apiKey, model, bodyFor(model), args.onDelta);
+        if (!r.ok && r.status === 400 && THINK_OFF_OK) { THINK_OFF_OK = false; r = await streamKey(keyConfig.apiKey, model, body, args.onDelta); }
         if (r.ok) { KEY_MODEL = model; return { ok: true, answer: r.text, via: 'key' }; }
         if (r.status && [400, 401, 403].includes(r.status)) return { ok: false, code: 'ERROR', message: 'مفتاح المساعد فيه مشكلة. راجع "ضبط المساعد".' };
       }
@@ -198,7 +240,8 @@ export async function transcribeAudio(base64: string, mimeType: string): Promise
       const { getAI, getGenerativeModel, GoogleAIBackend } = await import('firebase/ai');
       const ai = getAI(app, { backend: new GoogleAIBackend() });
       const model = firebaseState && typeof firebaseState === 'object' ? firebaseState.model : FIREBASE_MODELS[0];
-      const m = getGenerativeModel(ai, { model, generationConfig: { temperature: 0, maxOutputTokens: 512 } });
+      const tc = thinkingFor(model);
+      const m = getGenerativeModel(ai, { model, generationConfig: { temperature: 0, maxOutputTokens: 512, ...(tc ? { thinkingConfig: tc } : {}) } as any });
       const res = await withTimeout(m.generateContent([{ inlineData: { data: base64, mimeType: mime } }, { text: TRANSCRIBE_PROMPT }] as any), 20_000);
       if (res) return clean(res.response.text());
     } catch (e) {
@@ -216,10 +259,14 @@ export async function transcribeAudio(base64: string, mimeType: string): Promise
       generationConfig: { temperature: 0, maxOutputTokens: 512 },
     });
     for (const model of models) {
+      const tc = thinkingFor(model, true);
+      const mBody = tc ? (() => { const j = JSON.parse(body); j.generationConfig.thinkingConfig = tc; return JSON.stringify(j); })() : body;
       try {
-        const r = await withTimeout(fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': keyConfig.apiKey }, body,
+        const call = (b: string) => withTimeout(fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': String(keyConfig!.apiKey) }, body: b,
         }), 20_000);
+        let r = await call(mBody);
+        if (r && r.status === 400 && tc) { THINK_OFF_OK = false; r = await call(body); }
         if (!r) continue;
         if (!r.ok) { if ([400, 401, 403].includes(r.status)) break; continue; }
         const j = await r.json();

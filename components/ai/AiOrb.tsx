@@ -148,8 +148,14 @@ export function AiOrb() {
   // السؤال بالصوت: يسجّل، ثم Gemini يحوّله لنص (يفهم اللهجات)، ثم ينرسل كسؤال عادي
   const [rec, setRec] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const [recSecs, setRecSecs] = useState(0);
+  const [liveText, setLiveText] = useState('');
+  // التعرّف الصوتي في الجهاز نفسه (فوري، الكلام يظهر وأنت تتكلم). لو ما اشتغل نرجع للتسجيل + Gemini.
+  const srRef = useRef<{ sr: any; cancelled: boolean; text: string; timer: any } | null>(null);
+  const nativeOkRef = useRef(true);
   const recRef = useRef<{ mr: any; stream: any; chunks: Blob[]; timer: any; cancelled: boolean } | null>(null);
-  const canRecord = Platform.OS === 'web' && typeof navigator !== 'undefined' && !!(navigator as any).mediaDevices?.getUserMedia && typeof (globalThis as any).MediaRecorder !== 'undefined';
+  const canRecord = Platform.OS === 'web' && typeof window !== 'undefined' && (
+    !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)
+    || (!!(navigator as any).mediaDevices?.getUserMedia && typeof (globalThis as any).MediaRecorder !== 'undefined'));
   const [historyLoading, setHistoryLoading] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy]   = useState(false);
@@ -205,8 +211,11 @@ export function AiOrb() {
 
   // قفل المحادثة وهو يسجّل: نلغي التسجيل ونطفي المايك
   useEffect(() => {
+    if (open) return;
+    const nat = srRef.current;
+    if (nat) { nat.cancelled = true; try { nat.sr.abort(); } catch {} }
     const st = recRef.current;
-    if (open || !st) return;
+    if (!st) return;
     st.cancelled = true;
     try { if (st.mr.state !== 'inactive') st.mr.stop(); } catch {}
   }, [open]);
@@ -269,7 +278,45 @@ export function AiOrb() {
   const stopTracks = () => { try { recRef.current?.stream?.getTracks().forEach((t: any) => t.stop()); } catch {} };
   const startRec = async () => {
     if (rec !== 'idle' || busy) return;
-    setError(null);
+    setError(null); setLiveText('');
+    const SR = typeof window !== 'undefined' ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
+    if (SR && nativeOkRef.current) {
+      let sr: any;
+      try { sr = new SR(); } catch { nativeOkRef.current = false; return startRecorder(); }
+      const st = { sr, cancelled: false, text: '', timer: null as any };
+      srRef.current = st;
+      sr.lang = 'ar-SA';
+      sr.interimResults = true;
+      sr.continuous = false; // يوقف لحاله لما تسكت، وينرسل على طول
+      sr.maxAlternatives = 1;
+      let failedOver = false;
+      sr.onresult = (e: any) => {
+        let t = '';
+        for (let i = 0; i < e.results.length; i++) t += e.results[i][0]?.transcript ?? '';
+        st.text = t.trim(); setLiveText(st.text);
+      };
+      sr.onerror = (e: any) => {
+        const code = String(e?.error ?? '');
+        if (['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported', 'network'].includes(code) && !st.cancelled) {
+          nativeOkRef.current = false; failedOver = true;
+        }
+      };
+      sr.onend = () => {
+        clearInterval(st.timer); srRef.current = null;
+        if (failedOver) { setRec('idle'); setLiveText(''); startRecorder(); return; }
+        setRec('idle'); setLiveText('');
+        if (st.cancelled) return;
+        if (st.text) ask(st.text);
+        else setError('ما سمعت كلام واضح. جرّب مرة ثانية وقرّب الجوال.');
+      };
+      try { sr.start(); } catch { nativeOkRef.current = false; srRef.current = null; return startRecorder(); }
+      setRecSecs(0); setRec('recording');
+      st.timer = setInterval(() => setRecSecs(x => { if (x + 1 >= 60) { try { sr.stop(); } catch {} } return x + 1; }), 1000);
+      return;
+    }
+    return startRecorder();
+  };
+  const startRecorder = async () => {
     let stream: any;
     try { stream = await (navigator as any).mediaDevices.getUserMedia({ audio: true }); }
     catch { setError('ما قدرت أوصل للمايك. اسمح للتطبيق يستخدم المايك من إعدادات الجوال، وجرّب مرة ثانية.'); return; }
@@ -308,6 +355,12 @@ export function AiOrb() {
     }), 1000);
   };
   const stopRec = (cancel = false) => {
+    const nat = srRef.current;
+    if (nat) {
+      nat.cancelled = cancel;
+      try { cancel ? nat.sr.abort() : nat.sr.stop(); } catch { setRec('idle'); }
+      return;
+    }
     const st = recRef.current;
     if (!st) return;
     st.cancelled = cancel;
@@ -469,7 +522,7 @@ export function AiOrb() {
                   {rec === 'recording' ? (
                     <>
                       {Platform.OS === 'web' && React.createElement('span', { className: 'dtg-rec-dot', 'aria-hidden': true })}
-                      <Text style={[s.recText, { color: colors.text }]}>أسمعك… {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, '0')}</Text>
+                      <Text style={[s.recText, { color: colors.text }]} numberOfLines={2}>{liveText || `أسمعك… ${Math.floor(recSecs / 60)}:${String(recSecs % 60).padStart(2, '0')}`}</Text>
                       <TouchableOpacity onPress={() => stopRec(true)} style={s.iconBtn} accessibilityLabel="إلغاء التسجيل">
                         <Text style={[s.recCancel, { color: colors.textSecondary }]}>إلغاء</Text>
                       </TouchableOpacity>

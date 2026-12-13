@@ -104,11 +104,20 @@ async function networkFirst(request, log = false) {
   const cache = await caches.open(DYNAMIC_CACHE);
   try {
     const t0 = Date.now();
-    const response = await fetch(request);
-    if (log) DIAG.log('NET-FIRST', 'Network SUCCESS', { url: request.url, status: response.status, ms: Date.now() - t0 });
-    if (response.ok) {
-      cache.put(request, response.clone());
+    // فتح سريع: صفحة التطبيق (navigate) لو النت بطيء أكثر من ثانية ونص، نعرض النسخة المحفوظة
+    // على طول، والطلب يكمل في الخلفية ويحدّث النسخة للمرة الجاية.
+    const net = fetch(request).then(r => { if (r.ok) cache.put(request, r.clone()); return r; });
+    if (request.mode === 'navigate') {
+      const cachedNav = (await cache.match(request)) || (await caches.match('/'));
+      if (cachedNav) {
+        const winner = await Promise.race([net.catch(() => null), new Promise(r => setTimeout(() => r('slow'), 1500))]);
+        if (winner && winner !== 'slow') return winner;
+        net.catch(() => {});
+        return cachedNav;
+      }
     }
+    const response = await net;
+    if (log) DIAG.log('NET-FIRST', 'Network SUCCESS', { url: request.url, status: response.status, ms: Date.now() - t0 });
     return response;
   } catch (err) {
     if (log) DIAG.log('NET-FIRST', 'Network FAILED — checking cache', { url: request.url, error: String(err) });
