@@ -17,6 +17,7 @@ import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
 import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
+import { voiceSupported, createSpeaker, listenOnce, unlockSpeech } from '../../lib/voiceTalk';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
@@ -153,6 +154,14 @@ const ORB_CSS = `
 
 .dtg-rec-dot{width:10px;height:10px;border-radius:50%;background:#E5484D;flex-shrink:0;animation:dtgRecPulse 1s ease-in-out infinite}
 @keyframes dtgRecPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+
+.dtg-voice-orb{animation:none!important}
+.dtg-voice-orb.is-listening .dtg-orb{animation: dtgBigGlow 1.6s ease-in-out infinite, dtgListen 1.6s ease-in-out infinite}
+.dtg-voice-orb.is-thinking .dtg-orb{animation: dtgBigGlow 1s ease-in-out infinite}
+.dtg-voice-orb.is-speaking .dtg-orb{animation: dtgBigGlow .9s ease-in-out infinite, dtgSpeak .45s ease-in-out infinite alternate}
+.dtg-voice-orb.is-paused .dtg-orb{animation: dtgBigGlow 3s ease-in-out infinite; filter: saturate(.6)}
+@keyframes dtgListen{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes dtgSpeak{from{transform:scale(.97)}to{transform:scale(1.07)}}
 @keyframes dtgBigGlow{0%,100%{box-shadow:0 0 0 2px rgba(160,205,255,.35) inset,0 0 22px 6px rgba(64,140,255,.45),0 10px 40px rgba(20,60,160,.35)}
  50%{box-shadow:0 0 0 2px rgba(190,225,255,.55) inset,0 0 46px 16px rgba(80,155,255,.75),0 10px 40px rgba(20,60,160,.35)}}
 @keyframes dtgShine{0%,100%{opacity:.35;transform:scale(.96)}50%{opacity:1;transform:scale(1.02)}}
@@ -199,6 +208,19 @@ export function AiOrb() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy]   = useState(false);
+  // نسخ حيّة للحالة — المحادثة الصوتية تشتغل في حلقة وتحتاج آخر قيمة دايماً
+  const turnsRef = useRef<ChatTurn[]>([]);
+  const chatIdRef = useRef<string | null>(null);
+  const busyRef = useRef(false);
+  // ── المحادثة الصوتية ──
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceState, setVoiceState] = useState<'listening' | 'thinking' | 'speaking' | 'paused'>('listening');
+  const [voiceLive, setVoiceLive] = useState('');
+  const voiceOnRef = useRef(false);
+  const speakerRef = useRef<ReturnType<typeof createSpeaker> | null>(null);
+  const listenStopRef = useRef<(() => void) | null>(null);
+  const runVoiceRef = useRef<(() => void) | null>(null);
+  const canVoice = Platform.OS === 'web' && voiceSupported();
   const [error, setError] = useState<string | null>(null);
   const [notEnabled, setNotEnabled] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
@@ -288,6 +310,11 @@ export function AiOrb() {
   // قفل المحادثة وهو يسجّل: نلغي التسجيل ونطفي المايك
   useEffect(() => {
     if (open) return;
+    if (voiceOnRef.current) {
+      voiceOnRef.current = false; setVoiceOn(false);
+      listenStopRef.current?.(); speakerRef.current?.stop();
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
     const nat = srRef.current;
     if (nat) { nat.cancelled = true; try { nat.sr.abort(); } catch {} }
     const st = recRef.current;
@@ -311,11 +338,16 @@ export function AiOrb() {
 
   const scrollEnd = () => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
 
-  const ask = async (q0: string) => {
+  turnsRef.current = turns;
+  chatIdRef.current = chatId;
+  busyRef.current = busy;
+  const ask = async (q0: string, opts?: { onSpeech?: (full: string) => void }): Promise<string | null> => {
     const q = q0.trim();
-    if (!q || busy) return;
+    if (!q || busyRef.current) return null;
+    busyRef.current = true;
     setError(null); setDraft('');
-    const history = turns;
+    const history = turnsRef.current;
+    const chatId = chatIdRef.current;
     recordQuestion(uid, q);
     // جواب جاهز من الذاكرة (أول سؤال + نفس البيانات) ⇒ فوري
     const hit = history.length === 0 && ctxHash ? cachedAnswer(uid, q, ctxHash) : null;
@@ -327,8 +359,11 @@ export function AiOrb() {
       saveChat(id, [{ role: 'user', text: q }, { role: 'model', text: hit }]).then(saved => {
         if (saved) setChats(prev => [saved, ...prev.filter(c => c.id !== id)].slice(0, 20));
       }).catch(() => {});
+      turnsRef.current = [{ role: 'user', text: q }, { role: 'model', text: hit }];
+      chatIdRef.current = id;
+      busyRef.current = false;
       scrollEnd();
-      return;
+      return hit;
     }
     setTurns(prev => [...prev, { role: 'user', text: q }]);
     setBusy(true); scrollEnd();
@@ -337,10 +372,11 @@ export function AiOrb() {
     const onDelta = (full: string) => {
       if (!streaming) { streaming = true; setBusy(false); setStreamLive(true); setTypingIdx(history.length + 1); setTurns(prev => [...prev, { role: 'model', text: full }]); }
       else setTurns(prev => { const n = prev.slice(); n[n.length - 1] = { role: 'model', text: full }; return n; });
+      opts?.onSpeech?.(full);
       scrollRef.current?.scrollToEnd({ animated: false });
     };
     const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + userRuleFor(), context, question: q, history, onDelta });
-    setBusy(false); setStreamLive(false);
+    setBusy(false); setStreamLive(false); busyRef.current = false;
     if (res.ok) {
       if (history.length === 0 && ctxHash) storeAnswer(uid, q, ctxHash, res.answer);
       setTurns(prev => {
@@ -352,7 +388,9 @@ export function AiOrb() {
       // نحفظ المحادثة في السجل (بدون ما نعطّل المستخدم لو فشل الحفظ)
       const id = chatId ?? newChatId();
       if (!chatId) setChatId(id);
+      chatIdRef.current = id;
       const all: ChatTurn[] = [...history, { role: 'user', text: q }, { role: 'model', text: res.answer }];
+      turnsRef.current = all;
       saveChat(id, all).then(saved => {
         if (saved) setChats(prev => [saved, ...prev.filter(c => c.id !== id)].slice(0, 20));
       }).catch(() => {});
@@ -362,6 +400,61 @@ export function AiOrb() {
       setError(res.message);
     }
     scrollEnd();
+    return res.ok ? res.answer : null;
+  };
+
+  // ── حلقة المحادثة الصوتية: يسمع ← يفكّر ← يتكلم ← يسمع ... لين تضغط إنهاء ──
+  const endVoice = () => {
+    voiceOnRef.current = false;
+    setVoiceOn(false);
+    listenStopRef.current?.(); listenStopRef.current = null;
+    speakerRef.current?.stop(); speakerRef.current = null;
+    try { window.speechSynthesis.cancel(); } catch {}
+  };
+  const interruptVoice = () => {
+    // ضغطة على الكرة وهو يتكلم = قاطعه وخله يسمعك
+    if (voiceState === 'speaking') speakerRef.current?.stop();
+    else if (voiceState === 'paused') runVoiceRef.current?.();
+  };
+  const runVoice = async () => {
+    let empties = 0;
+    while (voiceOnRef.current) {
+      setVoiceState('listening'); setVoiceLive('');
+      let q = '';
+      try {
+        const l = listenOnce(t => setVoiceLive(t));
+        listenStopRef.current = l.stop;
+        q = await l.promise;
+      } catch {
+        setError('ما قدرت أوصل للمايك. اسمح للتطبيق باستخدام المايك والتعرّف على الكلام من إعدادات الجوال.');
+        endVoice(); return;
+      }
+      listenStopRef.current = null;
+      if (!voiceOnRef.current) return;
+      if (!q) {
+        if (++empties >= 2) { setVoiceState('paused'); return; }
+        continue;
+      }
+      empties = 0;
+      setVoiceState('thinking'); setVoiceLive(q);
+      const sp = createSpeaker(); speakerRef.current = sp;
+      let first = true;
+      const ans = await ask(q, { onSpeech: full => { if (first) { first = false; setVoiceState('speaking'); } sp.feed(full); } });
+      if (!voiceOnRef.current) return;
+      if (!ans) { sp.stop(); setVoiceState('paused'); return; }
+      setVoiceState('speaking');
+      sp.finish(ans);
+      await sp.done();
+      speakerRef.current = null;
+    }
+  };
+  runVoiceRef.current = () => { if (voiceOnRef.current) runVoice(); };
+  const startVoice = async () => {
+    if (voiceOnRef.current) return;
+    setShowHistory(false); setError(null);
+    voiceOnRef.current = true; setVoiceOn(true); setVoiceState('speaking');
+    await unlockSpeech(firstName ? `هلا ${firstName}، تفضّل` : 'هلا، تفضّل');
+    if (voiceOnRef.current) runVoice();
   };
 
   const stopTracks = () => { try { recRef.current?.stream?.getTracks().forEach((t: any) => t.stop()); } catch {} };
@@ -504,6 +597,11 @@ export function AiOrb() {
               <Text style={[s.title, { color: colors.text }]}>{ASSISTANT_NAME}</Text>
               <Text style={[s.sub, { color: colors.textSecondary }]}>المساعد الرقمي</Text>
             </View>
+            {!notEnabled && canVoice && (
+              <TouchableOpacity onPress={startVoice} style={s.iconBtn} accessibilityLabel="محادثة صوتية مع سند">
+                <Ionicons name="headset-outline" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            )}
             {!notEnabled && (
               <TouchableOpacity onPress={showHistory ? () => setShowHistory(false) : openHistory} style={s.iconBtn} accessibilityLabel={showHistory ? 'رجوع للمحادثة' : 'المحادثات السابقة'}>
                 <Ionicons name={showHistory ? 'chatbubble-ellipses-outline' : 'time-outline'} size={22} color={colors.textSecondary} />
@@ -616,7 +714,27 @@ export function AiOrb() {
             style: { left: orbRect.x, top: orbRect.y, width: orbRect.s, height: orbRect.s },
           }, React.createElement('div', { className: 'dtg-orb' }))}
 
-          {!notEnabled && !showHistory && (
+          {voiceOn && (
+            <View style={[s.voiceWrap, { backgroundColor: panelBg }]}>
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingHorizontal: 24 }}>
+                <TouchableOpacity onPress={interruptVoice} activeOpacity={0.9} accessibilityLabel={voiceState === 'speaking' ? 'قاطع سند' : voiceState === 'paused' ? 'تكلّم' : 'سند يسمعك'}>
+                  {Platform.OS === 'web'
+                    ? React.createElement('div', { className: 'dtg-orb-fly dtg-voice-orb is-' + voiceState, style: { position: 'relative', width: 190, height: 190 } },
+                        React.createElement('div', { className: 'dtg-orb' }))
+                    : <Orb size={190} />}
+                </TouchableOpacity>
+                <Text style={[s.voiceState, { color: colors.text }]}>
+                  {voiceState === 'listening' ? 'أسمعك…' : voiceState === 'thinking' ? 'لحظة…' : voiceState === 'speaking' ? 'سند يتكلم — اضغط الكرة لتقاطعه' : 'اضغط الكرة وتكلّم'}
+                </Text>
+                {!!voiceLive && <Text style={[s.voiceLive, { color: colors.textSecondary }]} numberOfLines={4}>{voiceLive}</Text>}
+              </View>
+              <TouchableOpacity onPress={endVoice} style={[s.voiceEnd, { backgroundColor: colors.danger }]} accessibilityLabel="إنهاء المحادثة الصوتية">
+                <Ionicons name="close" size={30} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {!notEnabled && !showHistory && !voiceOn && (
             <View style={[s.inputRow, { borderColor: rec === 'recording' ? colors.danger : colors.border, backgroundColor: colors.card }]}>
               {rec !== 'idle' ? (
                 <View style={[s.recInfo]}>
@@ -706,6 +824,10 @@ const s = StyleSheet.create({
   recInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, minHeight: 44 },
   recText: { flex: 1, fontSize: 16, textAlign: 'right' },
   recCancel: { fontSize: 14, fontWeight: '600' },
+  voiceWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 20, alignItems: 'center', paddingBottom: 28 },
+  voiceState: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  voiceLive: { fontSize: 16, textAlign: 'center', lineHeight: 26 },
+  voiceEnd: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: 4, marginTop: 8 },
   actBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 10 },
   actText: { fontSize: 12, fontWeight: '600' },
