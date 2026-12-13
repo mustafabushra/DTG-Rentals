@@ -24,12 +24,13 @@ const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.json',
   '/favicon.ico',
+  '/boot-logo.png',
 ];
 
 // URL patterns → cache strategy
 const CACHE_STRATEGIES = {
   // JS/CSS/fonts → cache-first (long-lived, content-hashed filenames)
-  static: /\/_expo\/static\/|\/assets\/|\.woff2?$|\.ttf$/,
+  static: /\/_expo\/static\/|\/assets\/|\.woff2?$|\.ttf$|\/boot-logo\.png$/,
   // HTML pages → network-first (always try to get fresh version)
   html:   /\.html$|^\/[^.]*$/,
   // Firebase → skip (auth/firestore go to network only)

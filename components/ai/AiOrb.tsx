@@ -17,6 +17,7 @@ import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
 import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
+import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
 
@@ -131,7 +132,7 @@ export function AiOrb() {
   const { width } = useWindowDimensions();
   const desktop = width >= 1024;
   const app = useApp();
-  const { properties, units, contracts, tenants, payments, bookings, isOwner, previewing, isAuthenticated, isAdmin, systemSettings, currentUser } = app as any;
+  const { properties, units, contracts, tenants, payments, bookings, isOwner, previewing, isAuthenticated, isAdmin, systemSettings, currentUser, dataLoading } = app as any;
   // الاسم الأول من حساب المستخدم (نتجاهل الأسماء الافتراضية)
   const rawName = String(currentUser?.name ?? '').trim();
   const fullName = ['مدير النظام', 'مستخدم'].includes(rawName) ? '' : rawName;
@@ -201,13 +202,49 @@ export function AiOrb() {
     document.head.appendChild(st);
   }, []);
 
+  const [warm, setWarm] = useState(false); // نجهّز الأجوبة الشائعة بالخلفية
   const context = useMemo(
-    () => open ? buildContext(
+    () => (open || warm) ? buildContext(
       { properties, units, contracts, tenants, payments, bookings: bookings ?? [] },
       { currency: systemSettings?.currency ?? 'SAR', detail: 'named', maxRows: 80 },
     ) : '',
-    [open, properties, units, contracts, tenants, payments, bookings, systemSettings?.currency],
+    [open, warm, properties, units, contracts, tenants, payments, bookings, systemSettings?.currency],
   );
+  const ctxHash = useMemo(() => (context ? hashStr(context) : ''), [context]);
+  const uid = String(currentUser?.id ?? '');
+  const ownerModeEarly = isOwner || previewing;
+  const userRuleFor = () => (fullName
+    ? `\n- اسمك "${ASSISTANT_NAME}"، والمستخدم اللي تكلمه اسمه "${fullName}". ناده باسمه الأول "${firstName}" بشكل طبيعي (مو في كل رد).`
+    : `\n- اسمك "${ASSISTANT_NAME}".`);
+
+  // ── الذاكرة السريعة: بعد ما يفتح التطبيق بثواني، نجهّز أجوبة الأسئلة الأكثر طلباً بالخلفية ──
+  // فلما يضغطها المستخدم يطلع الجواب في لحظتها. مرة وحدة لكل نسخة بيانات.
+  const prefetchedRef = useRef<string>('');
+  useEffect(() => {
+    if (!isAuthenticated || dataLoading || !uid || !(properties?.length)) return;
+    const t = setTimeout(() => setWarm(true), 5000);
+    return () => clearTimeout(t);
+  }, [isAuthenticated, dataLoading, uid, properties?.length]);
+  useEffect(() => {
+    if (!warm || !ctxHash || !uid || prefetchedRef.current === ctxHash) return;
+    prefetchedRef.current = ctxHash;
+    let stop = false;
+    (async () => {
+      const qs = topQuestions(uid, ownerModeEarly ? OWNER_SUGGESTIONS : STAFF_SUGGESTIONS);
+      for (const q of qs) {
+        if (stop) return;
+        if (cachedAnswer(uid, q, ctxHash)) continue;
+        try {
+          const r = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + userRuleFor(), context, question: q, history: [] });
+          if (r.ok) storeAnswer(uid, q, ctxHash, r.answer);
+          else if (r.code === 'NOT_ENABLED') return;
+        } catch { return; }
+        await new Promise(res => setTimeout(res, 1500)); // ما نضغط على حد الطلبات
+      }
+    })();
+    return () => { stop = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [warm, ctxHash, uid]);
 
   // قفل المحادثة وهو يسجّل: نلغي التسجيل ونطفي المايك
   useEffect(() => {
@@ -231,7 +268,7 @@ export function AiOrb() {
   const orbBottom = desktop ? 24 : 60 + padBottom + 14;
 
   const ownerMode = isOwner || previewing;
-  const suggestions = ownerMode ? OWNER_SUGGESTIONS : STAFF_SUGGESTIONS;
+  const suggestions = topQuestions(uid, ownerMode ? OWNER_SUGGESTIONS : STAFF_SUGGESTIONS);
 
   const scrollEnd = () => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
 
@@ -240,6 +277,19 @@ export function AiOrb() {
     if (!q || busy) return;
     setError(null); setDraft('');
     const history = turns;
+    recordQuestion(uid, q);
+    // جواب جاهز من الذاكرة (أول سؤال + نفس البيانات) ⇒ فوري
+    const hit = history.length === 0 && ctxHash ? cachedAnswer(uid, q, ctxHash) : null;
+    if (hit) {
+      setTurns([{ role: 'user', text: q }, { role: 'model', text: hit }]);
+      const id = chatId ?? newChatId();
+      if (!chatId) setChatId(id);
+      saveChat(id, [{ role: 'user', text: q }, { role: 'model', text: hit }]).then(saved => {
+        if (saved) setChats(prev => [saved, ...prev.filter(c => c.id !== id)].slice(0, 20));
+      }).catch(() => {});
+      scrollEnd();
+      return;
+    }
     setTurns(prev => [...prev, { role: 'user', text: q }]);
     setBusy(true); scrollEnd();
     // الرد يظهر وهو ينكتب (بث)، فما ينتظر المستخدم الرد كامل
@@ -249,12 +299,10 @@ export function AiOrb() {
       else setTurns(prev => { const n = prev.slice(); n[n.length - 1] = { role: 'model', text: full }; return n; });
       scrollRef.current?.scrollToEnd({ animated: false });
     };
-    const userRule = fullName
-      ? `\n- اسمك "${ASSISTANT_NAME}"، والمستخدم اللي تكلمه اسمه "${fullName}". ناده باسمه الأول "${firstName}" بشكل طبيعي (مو في كل رد).`
-      : `\n- اسمك "${ASSISTANT_NAME}".`;
-    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + userRule, context, question: q, history, onDelta });
+    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + userRuleFor(), context, question: q, history, onDelta });
     setBusy(false);
     if (res.ok) {
+      if (history.length === 0 && ctxHash) storeAnswer(uid, q, ctxHash, res.answer);
       setTurns(prev => {
         const n = prev.slice();
         if (streaming) n[n.length - 1] = { role: 'model', text: res.answer }; else n.push({ role: 'model', text: res.answer });

@@ -209,6 +209,33 @@ export default function Root({ children }: PropsWithChildren) {
         `}} />
       </head>
       <body>
+        {/* ── شاشة الافتتاح: تظهر من أول جزء من الثانية (قبل ما ينزل كود التطبيق)، مثل التطبيقات الحقيقية،
+             وتختفي بتلاشي ناعم أول ما يجهز التطبيق (window.__dtgHideBoot من app/_layout.tsx) ── */}
+        <div id="dtg-boot" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `
+          <style>
+            #dtg-boot{position:fixed;inset:0;z-index:2147483000;background:#021C36;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;transition:opacity .35s ease, transform .35s ease;}
+            #dtg-boot.out{opacity:0;transform:scale(1.04);pointer-events:none}
+            #dtg-boot img{width:min(62vw,300px);height:auto;animation:dtgBootIn .6s cubic-bezier(.2,.8,.2,1) both}
+            #dtg-boot .bar{width:120px;height:3px;border-radius:3px;background:rgba(212,188,138,.18);overflow:hidden;animation:dtgBootIn .6s .15s both}
+            #dtg-boot .bar i{display:block;width:40%;height:100%;border-radius:3px;background:#D4BC8A;animation:dtgBootBar 1.1s ease-in-out infinite}
+            @keyframes dtgBootIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+            @keyframes dtgBootBar{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+            @media (prefers-reduced-motion: reduce){#dtg-boot img,#dtg-boot .bar,#dtg-boot .bar i{animation:none}}
+          </style>
+          <img src="/boot-logo.png" alt="" width="540" height="180" />
+          <div class="bar"><i></i></div>
+        ` }} />
+        <script dangerouslySetInnerHTML={{ __html: `
+          (function(){
+            var done=false;
+            window.__dtgHideBoot=function(){
+              if(done)return;done=true;
+              var el=document.getElementById('dtg-boot');if(!el)return;
+              el.classList.add('out');setTimeout(function(){el.remove();},380);
+            };
+            setTimeout(window.__dtgHideBoot,10000);
+          })();
+        ` }} />
         {/* Static landing page — visible to crawlers before JS loads, hidden once React mounts */}
         <div id="dtg-static-landing" dangerouslySetInnerHTML={{ __html: `
           <style>

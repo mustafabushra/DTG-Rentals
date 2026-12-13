@@ -235,6 +235,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // فتح فوري: لو عندنا نسخة محلية من بيانات هالمستخدم، نعرضها على طول بدل شاشات التحميل،
   // والتحديث من السيرفر يصير في الخلفية بدون ما يحس فيه.
   const [hydratedUid, setHydratedUid] = useState<string | null>(null);
+  const deviceHydratedRef = useRef<string | null>(null);
+  /** يعرض ملف المستخدم وبياناته المحفوظة على الجهاز فوراً. يرجع true لو فيه بيانات. */
+  const hydrateFromDevice = async (uid: string): Promise<boolean> => {
+    if (deviceHydratedRef.current === uid) return true;
+    try {
+      const early: any = JSON.parse(localStorage.getItem(`dtg-profile-${uid}`) || 'null');
+      if (!early?.role) return false;
+      setCurrentUser(prev => ({
+        ...prev,
+        id: uid,
+        name: early.name || prev.name,
+        email: early.email ?? prev.email,
+        phone: early.phone ?? prev.phone,
+        role: early.role,
+        loginCode: early.loginCode ?? undefined,
+        pwChosen: early.pwChosen ?? undefined,
+        photo: early.photo ?? undefined,
+        ownerId: early.ownerId ?? undefined,
+        orgId: early.orgId || 'main',
+      }));
+      if (early.theme) { try { setThemeState(early.theme as ThemeMode); } catch {} }
+      await unlockCache(uid);
+      if (!cacheHasData(uid)) return false;
+      const c0 = loadCache(uid);
+      if (c0.owners?.length)      setOwners(c0.owners as Owner[]);
+      if (c0.properties?.length)  setProperties(c0.properties as Property[]);
+      if (c0.units?.length)       setUnits(c0.units as Unit[]);
+      if (c0.contracts?.length)   setContracts(c0.contracts as Contract[]);
+      if (c0.tenants?.length)     setTenants(c0.tenants as Tenant[]);
+      if (c0.payments?.length)    setPayments(c0.payments as Payment[]);
+      if (c0.maintenance?.length) setMaintenance(c0.maintenance as Maintenance[]);
+      if ((c0 as any).attachments?.length) setAttachments((c0 as any).attachments as Attachment[]);
+      if ((c0 as any).cities?.length) setCities((c0 as any).cities);
+      deviceHydratedRef.current = uid;
+      setHydratedUid(uid);
+      return true;
+    } catch { return false; }
+  };
+  // أول فتحة: ما ننتظر Firebase يتأكد من الدخول (يأخذ ثواني في الآيفون) — نعرض آخر مستخدم فتح التطبيق
+  useEffect(() => {
+    let last: string | null = null;
+    try { last = localStorage.getItem('dtg-last-uid'); } catch {}
+    if (last) hydrateFromDevice(last);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [userId, setUserId]               = useState<string | null>(null);
   // Tracks whether initial hydration is complete — prevents overwriting cache with empty state
   const hydrated = useRef(false);
@@ -370,6 +415,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!firebaseUser) {
         lockSecureCache();
         hydrated.current = false;
+        deviceHydratedRef.current = null;
+        setHydratedUid(null);
+        try { localStorage.removeItem('dtg-last-uid'); } catch {}
         loadingRef.current = false;
         setActiveOrgId(null);
         setIsAuthenticated(false);
@@ -391,42 +439,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUserId(firebaseUser.uid);
       setIsAuthenticated(true);
 
-      // ── فتح فوري: الملف والبيانات المحفوظة على الجهاز قبل أي طلب للسيرفر ──
-      let hydratedEarly = false;
-      try {
-        const early: any = JSON.parse(localStorage.getItem(`dtg-profile-${firebaseUser.uid}`) || 'null');
-        if (early?.role) {
-          setCurrentUser(prev => ({
-            ...prev,
-            id: firebaseUser.uid,
-            name: early.name || prev.name,
-            email: early.email ?? prev.email,
-            phone: early.phone ?? prev.phone,
-            role: early.role,
-            loginCode: early.loginCode ?? undefined,
-            pwChosen: early.pwChosen ?? undefined,
-            photo: early.photo ?? undefined,
-            ownerId: early.ownerId ?? undefined,
-            orgId: early.orgId || 'main',
-          }));
-          await unlockCache(firebaseUser.uid);
-          if (gen !== loadGenRef.current) return;
-          if (cacheHasData(firebaseUser.uid)) {
-            const c0 = loadCache(firebaseUser.uid);
-            if (c0.owners?.length)      setOwners(c0.owners as Owner[]);
-            if (c0.properties?.length)  setProperties(c0.properties as Property[]);
-            if (c0.units?.length)       setUnits(c0.units as Unit[]);
-            if (c0.contracts?.length)   setContracts(c0.contracts as Contract[]);
-            if (c0.tenants?.length)     setTenants(c0.tenants as Tenant[]);
-            if (c0.payments?.length)    setPayments(c0.payments as Payment[]);
-            if (c0.maintenance?.length) setMaintenance(c0.maintenance as Maintenance[]);
-            if ((c0 as any).attachments?.length) setAttachments((c0 as any).attachments as Attachment[]);
-            if ((c0 as any).cities?.length) setCities((c0 as any).cities);
-            setHydratedUid(firebaseUser.uid);
-            hydratedEarly = true;
-          }
-        }
-      } catch { /* نكمل التحميل العادي */ }
+      // ── فتح فوري: الملف والبيانات المحفوظة على الجهاز (غالباً انعرضت من أول فتحة قبل ما يرد Firebase) ──
+      try { localStorage.setItem('dtg-last-uid', firebaseUser.uid); } catch {}
+      const hydratedEarly = await hydrateFromDevice(firebaseUser.uid);
+      if (gen !== loadGenRef.current) return;
 
       // تحميل بيانات الملف الشخصي من Firestore
       // المؤسسة الافتراضية = uid (للحسابات الجديدة)، وتُستبدل بقيمة البروفايل إن وُجدت
@@ -3222,8 +3238,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadAllAuditLogs,
       calendarEvents, attachments: visibleAttachments, isAuthenticated,
       // مع وجود نسخة محلية ما نعرض هياكل التحميل — البيانات تظهر والتحديث بالخلفية
-      dataLoading: dataLoading && hydratedUid !== userId,
-      secondaryLoading: secondaryLoading && hydratedUid !== userId,
+      dataLoading: dataLoading && !(hydratedUid && (!userId || hydratedUid === userId)),
+      secondaryLoading: secondaryLoading && !(hydratedUid && (!userId || hydratedUid === userId)),
       currentUser, kpis,
       canWrite, canDelete, isAdmin, isOwner, resolvedScheme, externalOwnedUnits, financialUnitIds,
       theme, notificationPrefs, propertyPhotos, unitPhotos,

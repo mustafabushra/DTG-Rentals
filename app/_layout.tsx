@@ -186,6 +186,13 @@ function AuthWatcher({ onReady }: { onReady: () => void }) {
     // Fallback: if Firebase never calls back (offline + no cached token), unblock UI after 5s
     // We do NOT call navigate(null) here — we let the user stay on whatever screen they're on
     // and only redirect if we know for certain there is no user.
+    // فتح فوري: لو آخر مستخدم فتح التطبيق محفوظ ملفه على الجهاز، نعرض التطبيق على طول
+    // بدون ما ننتظر Firebase يتأكد (يأخذ ثواني في الآيفون). لو طلع مو مسجّل، يتحوّل للدخول.
+    try {
+      const last = localStorage.getItem('dtg-last-uid');
+      if (last && JSON.parse(localStorage.getItem(`dtg-profile-${last}`) || 'null')?.role) onReady();
+    } catch { /* ننتظر Firebase */ }
+
     const fallbackTimeout = setTimeout(() => {
       console.warn('[AUTH_STATE_CHANGED] fallback timeout — unblocking UI without redirect');
       onReady();
@@ -257,6 +264,12 @@ export default function RootLayout() {
   const [authReady, setAuthReady] = useState(false);
   const ready = Platform.OS === 'web' ? true : fontsLoaded;
 
+  // شاشة الافتتاح (من app/+html.tsx) تختفي أول ما يجهز التطبيق ويرسم أول شاشة
+  useEffect(() => {
+    if (!authReady || Platform.OS !== 'web') return;
+    requestAnimationFrame(() => requestAnimationFrame(() => { try { (window as any).__dtgHideBoot?.(); } catch {} }));
+  }, [authReady]);
+
   useEffect(() => {
     // On web, fonts are already loaded via CSS @font-face — don't block the splash on the JS font loader
     if (Platform.OS === 'web' || fontsLoaded) {
@@ -287,8 +300,9 @@ export default function RootLayout() {
                 </>
               ) : (
                 // شاشة انتظار Auth — تمنع الشاشة البيضاء والـ touch warnings
-                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F9FAFB' }}>
-                  <ActivityIndicator size="large" color="#0F2A47" />
+                // على الويب شاشة الافتتاح الكحلية فوقها؛ هنا نفس اللون عشان ما يبان أي وميض
+                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Platform.OS === 'web' ? '#021C36' : '#F9FAFB' }}>
+                  {Platform.OS !== 'web' && <ActivityIndicator size="large" color="#0F2A47" />}
                 </View>
               )}
             </SidebarProvider>
