@@ -32,7 +32,7 @@ const DOCK_SIZE = 40;
 const EXTRA_RULES = [
   '',
   'قواعد إضافية للمحادثة السريعة:',
-  '- اكتب بلهجة سعودية بسيطة وواضحة، وجمل قصيرة.',
+  '- رد بنفس لغة السؤال: سؤال بالعربي ⇒ بلهجة سعودية بسيطة وجمل قصيرة. سؤال بالإنجليزي ⇒ رد بإنجليزي طبيعي وصحيح وواضح (مو ترجمة حرفية)، والأسماء والمبالغ كما هي.',
   '- لا تستخدم جداول. استخدم نقاط قصيرة تبدأ بـ "- ".',
   '- اذكر اسم المستأجر أو العقار كما هو مكتوب في البيانات بالضبط.',
   '- فرّق بين "الدفعات/الأقساط/الإيجارات" (فلوس مستحقة أو محصّلة) وبين "العقود" (تبدأ/تنتهي/تتجدد). لو سأل عن دفعات جاوب عن الدفعات، ولو سأل عن عقود جاوب عن العقود.',
@@ -230,6 +230,10 @@ export function AiOrb() {
   const [voiceState, setVoiceState] = useState<'listening' | 'thinking' | 'speaking' | 'paused'>('listening');
   const [voiceLive, setVoiceLive] = useState('');
   const [voiceLag, setVoiceLag] = useState<number | null>(null); // كم ثانية لين بدأ يرد
+  // لغة السماع في المحادثة الصوتية (الآيفون يسمع لغة وحدة بكل مرة)
+  const [voiceLang, setVoiceLang] = useState<'ar' | 'en'>(() => { try { return (localStorage.getItem('dtg-voice-lang') as any) === 'en' ? 'en' : 'ar'; } catch { return 'ar'; } });
+  const voiceLangRef = useRef(voiceLang);
+  voiceLangRef.current = voiceLang;
   const voiceOnRef = useRef(false);
   const speakerRef = useRef<ReturnType<typeof createSpeaker> | null>(null);
   const listenStopRef = useRef<(() => void) | null>(null);
@@ -436,7 +440,7 @@ export function AiOrb() {
       setVoiceState('listening'); setVoiceLive('');
       let q = '';
       try {
-        const l = listenOnce(t => setVoiceLive(t));
+        const l = listenOnce(t => setVoiceLive(t), voiceLangRef.current);
         listenStopRef.current = l.stop;
         q = await l.promise;
       } catch {
@@ -454,11 +458,11 @@ export function AiOrb() {
       setVoiceState('thinking'); setVoiceLive(q); setVoiceLag(null);
       const t0 = Date.now();
       // يصبّرك مثل ChatGPT: يقول كلمة انتظار على طول، ولو طوّل يقول ثانية
-      const FILLERS = ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
+      const FILLERS = voiceLangRef.current === 'en' ? ['One moment, let me check.', 'Just a second.'] : ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
       let fillerP: Promise<void> = sayQuick(FILLERS[Math.floor(Math.random() * FILLERS.length)]);
       const sp = createSpeaker(synthesize, playAudio, () => fillerP); speakerRef.current = sp;
       let first = true;
-      const slowT = setTimeout(() => { if (first && voiceOnRef.current) fillerP = fillerP.then(() => sayQuick('ثواني وأجاوبك')); }, 7000);
+      const slowT = setTimeout(() => { if (first && voiceOnRef.current) fillerP = fillerP.then(() => sayQuick(voiceLangRef.current === 'en' ? 'Almost there.' : 'ثواني وأجاوبك')); }, 7000);
       const markFirst = () => { if (first) { first = false; setVoiceLag((Date.now() - t0) / 1000); setVoiceState('speaking'); } };
       const ans = await ask(q, { onSpeech: full => { markFirst(); sp.feed(full); } });
       clearTimeout(slowT);
@@ -503,7 +507,7 @@ export function AiOrb() {
       try { sr = new SR(); } catch { nativeOkRef.current = false; return startRecorder(); }
       const st = { sr, cancelled: false, text: '', timer: null as any };
       srRef.current = st;
-      sr.lang = 'ar-SA';
+      sr.lang = voiceLangRef.current === 'en' ? 'en-US' : 'ar-SA';
       sr.interimResults = true;
       sr.continuous = false; // يوقف لحاله لما تسكت، وينرسل على طول
       sr.maxAlternatives = 1;
@@ -757,6 +761,15 @@ export function AiOrb() {
                         React.createElement('div', { className: 'dtg-orb' }))
                     : <Orb size={190} />}
                 </TouchableOpacity>
+                <View style={s.langRow}>
+                  {(['ar', 'en'] as const).map(lg => (
+                    <TouchableOpacity key={lg} onPress={() => { setVoiceLang(lg); try { localStorage.setItem('dtg-voice-lang', lg); } catch {} listenStopRef.current?.(); }}
+                      style={[s.langChip, { borderColor: voiceLang === lg ? colors.primary : colors.border, backgroundColor: voiceLang === lg ? colors.primary + '18' : 'transparent' }]}
+                      accessibilityLabel={lg === 'ar' ? 'أتكلم عربي' : 'I speak English'}>
+                      <Text style={{ color: voiceLang === lg ? colors.primary : colors.textSecondary, fontWeight: '700', fontSize: 13 }}>{lg === 'ar' ? 'عربي' : 'English'}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
                 <Text style={[s.voiceState, { color: colors.text }]}>
                   {voiceState === 'listening' ? 'أسمعك…' : voiceState === 'thinking' ? 'لحظة…' : voiceState === 'speaking' ? 'سند يتكلم — اضغط الكرة لتقاطعه' : 'اضغط الكرة وتكلّم'}
                 </Text>
@@ -878,6 +891,8 @@ const s = StyleSheet.create({
   voiceTopClose: { position: 'absolute', top: 14, left: 16, zIndex: 2, paddingVertical: 8, paddingHorizontal: 12 },
   voiceTopCloseText: { fontSize: 16, fontWeight: '700' },
   voiceLag: { fontSize: 12, textAlign: 'center' },
+  langRow: { flexDirection: 'row', gap: 8 },
+  langChip: { borderWidth: 1, borderRadius: 16, paddingVertical: 6, paddingHorizontal: 14 },
   voiceEnd: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: 4, marginTop: 8 },
   actBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 10 },

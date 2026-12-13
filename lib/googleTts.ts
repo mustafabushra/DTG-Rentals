@@ -27,8 +27,11 @@ export async function synthesize(text: string): Promise<string | null> {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         input: { text },
-        voice: { languageCode: 'ar-XA', name: allow.voice || 'ar-XA-Wavenet-B' },
-        audioConfig: { audioEncoding: 'MP3', speakingRate: 1.05 },
+        // الإنجليزي بصوت إنجليزي طبيعي، والعربي بالصوت العربي
+        voice: /[A-Za-z]/.test(text) && (text.match(/[A-Za-z]/g) || []).length > (text.match(/[\u0600-\u06FF]/g) || []).length
+          ? { languageCode: 'en-US', name: 'en-US-Neural2-F' }
+          : { languageCode: 'ar-XA', name: allow.voice || 'ar-XA-Wavenet-B' },
+        audioConfig: { audioEncoding: 'MP3', speakingRate: 1.0 },
       }),
     });
     if (!r.ok) return null;

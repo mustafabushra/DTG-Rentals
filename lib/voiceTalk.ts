@@ -21,10 +21,23 @@ export function speakable(t: string): string {
     .trim();
 }
 
-function pickVoice(): SpeechSynthesisVoice | null {
+/** لغة الجملة: لو أغلب حروفها إنجليزية ننطقها بصوت إنجليزي (الصوت العربي يكسّر الإنجليزي) */
+export function langOf(t: string): 'ar' | 'en' {
+  const ar = (t.match(/[\u0600-\u06FF]/g) || []).length;
+  const en = (t.match(/[A-Za-z]/g) || []).length;
+  return en > ar ? 'en' : 'ar';
+}
+
+function pickVoice(lang: 'ar' | 'en' = 'ar'): SpeechSynthesisVoice | null {
   try {
     const vs = window.speechSynthesis.getVoices();
-    return vs.find(v => /^ar[-_]SA/i.test(v.lang)) || vs.find(v => /^ar/i.test(v.lang)) || null;
+    if (lang === 'en') {
+      // أفضل الأصوات الإنجليزية الطبيعية في الآيفون أول
+      return vs.find(v => /^en[-_]US/i.test(v.lang) && /(premium|enhanced|samantha|ava|zoe|evan)/i.test(v.name))
+        || vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+    }
+    return vs.find(v => /^ar[-_]SA/i.test(v.lang) && /(premium|enhanced)/i.test(v.name))
+      || vs.find(v => /^ar[-_]SA/i.test(v.lang)) || vs.find(v => /^ar/i.test(v.lang)) || null;
   } catch { return null; }
 }
 
@@ -40,9 +53,10 @@ function deviceSay(txt: string, onStop: (fn: () => void) => void): Promise<void>
     const end = () => { if (ended) return; ended = true; resolve(); };
     try {
       const u = new SpeechSynthesisUtterance(txt);
-      u.lang = 'ar-SA';
-      const v = pickVoice(); if (v) u.voice = v;
-      u.rate = 1.05;
+      const lg = langOf(txt);
+      u.lang = lg === 'en' ? 'en-US' : 'ar-SA';
+      const v = pickVoice(lg); if (v) u.voice = v;
+      u.rate = lg === 'en' ? 1.0 : 1.05;
       u.onend = end; u.onerror = end;
       onStop(() => { try { window.speechSynthesis.cancel(); } catch {} end(); });
       window.speechSynthesis.speak(u);
@@ -113,11 +127,11 @@ export function createSpeaker(synth?: (t: string) => Promise<string | null>, pla
  * - لو ما تكلم أبداً خلال 9 ثواني ⇒ نرجع فاضي (والحلقة تعيد تسمع).
  * - لو المتصفح ما بلّغ بالنهاية خلال ثانية ونص من الإيقاف ⇒ ننهي بأنفسنا.
  */
-export function listenOnce(onLive: (t: string) => void): { promise: Promise<string>; stop: () => void } {
+export function listenOnce(onLive: (t: string) => void, lang: 'ar' | 'en' = 'ar'): { promise: Promise<string>; stop: () => void } {
   const w = window as any;
   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
   const sr = new SR();
-  sr.lang = 'ar-SA'; sr.interimResults = true; sr.continuous = true; sr.maxAlternatives = 1;
+  sr.lang = lang === 'en' ? 'en-US' : 'ar-SA'; sr.interimResults = true; sr.continuous = true; sr.maxAlternatives = 1;
   let text = '';
   let aborted = false;
   let settled = false;
