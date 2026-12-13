@@ -187,7 +187,8 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of all) {
-      try { await c.focus(); if ('navigate' in c) await c.navigate(url); return; } catch (e) { /* نجرّب نفتح جديد */ }
+      // التطبيق مفتوح: نقوله يروح للصفحة (الآيفون ما يدعم navigate دايماً)
+      try { c.postMessage({ type: 'dtg-nav', url }); await c.focus(); return; } catch (e) { /* نجرّب نفتح جديد */ }
     }
     await self.clients.openWindow(url);
   })());

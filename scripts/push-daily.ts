@@ -132,7 +132,7 @@ async function main() {
       const lines: string[] = [];
       let url = '/';
       if (SLOT === 'test') {
-        lines.push('هذا إشعار تجريبي ✅ الإشعارات شغالة على جوالك.');
+        lines.push('هذا إشعار تجريبي ✅ اضغطه ويفتح لك صفحة الشيكات.'); url = '/cheques';
         lines.push('بيوصلك ملخص الصبح 9 وتذكير العصر 4.');
       } else if (SLOT === 'morning') {
         if (prefs.payments && deposit.length) { lines.push(`${deposit.length} شيك لازم يتودع (${deposit[0].tenantName}${deposit.length > 1 ? '…' : ''})`); url = '/cheques'; }

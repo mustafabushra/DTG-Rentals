@@ -267,6 +267,14 @@ export default function RootLayout() {
   const [authReady, setAuthReady] = useState(false);
   const ready = Platform.OS === 'web' ? true : fontsLoaded;
 
+  // الضغط على إشعار الجوال والتطبيق مفتوح: يروح للصفحة المقصودة (الشيكات، الدفعات...)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !navigator.serviceWorker) return;
+    const h = (e: MessageEvent) => { if (e.data?.type === 'dtg-nav' && typeof e.data.url === 'string') { try { router.push(e.data.url as any); } catch {} } };
+    navigator.serviceWorker.addEventListener('message', h);
+    return () => navigator.serviceWorker.removeEventListener('message', h);
+  }, []);
+
   // شاشة الافتتاح (من app/+html.tsx) تختفي أول ما يجهز التطبيق ويرسم أول شاشة
   useEffect(() => {
     if (!authReady || Platform.OS !== 'web') return;
