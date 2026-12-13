@@ -3109,6 +3109,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
   const updateProfile = (data: Partial<AppState['currentUser']>) => {
     setCurrentUser(prev => ({ ...prev, ...data }));
+    // نحدّث النسخة المحفوظة على الجهاز بعد (الفتح الفوري يقرأ منها) — مثلاً الصورة الشخصية
+    if (userId) {
+      try {
+        const k = `dtg-profile-${userId}`;
+        const cur = JSON.parse(localStorage.getItem(k) || 'null');
+        if (cur?.role) {
+          const { name, phone, photo } = data as any;
+          localStorage.setItem(k, JSON.stringify({ ...cur, ...(name !== undefined ? { name } : {}), ...(phone !== undefined ? { phone } : {}), ...(photo !== undefined ? { photo: photo || null } : {}) }));
+        }
+      } catch { /* الجهاز ممتلئ */ }
+    }
     // استمر في حفظ التغييرات إلى Firestore
     if (userId) {
       const { name, phone, role, photo } = data as any;
@@ -3119,7 +3130,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (role  !== undefined) toSave.role  = role;
       if (Object.keys(toSave).length > 0) {
         import('../lib/auth').then(({ updateUserProfile }) =>
-          updateUserProfile(userId, toSave).catch(console.error)
+          updateUserProfile(userId, toSave).catch(e => {
+            console.error('[PROFILE_SAVE_FAILED]', e);
+            if (toSave.photo !== undefined && typeof window !== 'undefined') window.alert('ما انحفظت الصورة. تأكد من النت وجرّب مرة ثانية.');
+          })
         );
       }
     }

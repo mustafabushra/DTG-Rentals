@@ -34,10 +34,15 @@ export default function EditProfileScreen() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const pickPhoto = () => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    // الآيفون (خصوصاً التطبيق من الشاشة الرئيسية) ما يفتح اختيار الصور لو الحقل مو داخل الصفحة
     const input = document.createElement('input');
     input.type = 'file'; input.accept = 'image/*';
+    input.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+    document.body.appendChild(input);
+    const cleanup = () => setTimeout(() => { try { input.remove(); } catch {} }, 1000);
     input.onchange = () => {
       const file = input.files?.[0];
+      cleanup();
       if (!file) return;
       setPhotoBusy(true);
       const r = new FileReader();

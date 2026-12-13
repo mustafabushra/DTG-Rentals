@@ -60,8 +60,8 @@ const STATUS_CFG: Record<Status, { label: string; color: string }> = {
   suspended: { label: 'موقوف',        color: '#D92D20' },
 };
 
-const FILTER_TABS: { key: 'all' | Status; label: string }[] = [
-  { key: 'all', label: 'الكل' }, { key: 'active', label: 'نشط' }, { key: 'invite', label: 'دعوات' }, { key: 'suspended', label: 'موقوف' },
+const FILTER_TABS: { key: 'all' | Status | 'removed'; label: string }[] = [
+  { key: 'all', label: 'الكل' }, { key: 'active', label: 'نشط' }, { key: 'invite', label: 'دعوات' }, { key: 'suspended', label: 'موقوف' }, { key: 'removed', label: 'محذوف' },
 ];
 
 const PERM_ROWS = [
@@ -94,7 +94,7 @@ export default function UserManagementScreen() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filterTab, setFilterTab] = useState<'all' | Status>('all');
+  const [filterTab, setFilterTab] = useState<'all' | Status | 'removed'>('all');
   const [screen, setScreen] = useState<Screen>('list');
   const [editing, setEditing] = useState<ManagedUser | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'remove' | 'cancelInvite'; user: ManagedUser } | null>(null);
@@ -188,7 +188,12 @@ export default function UserManagementScreen() {
     const q = search.trim().toLowerCase();
     const order: Record<Status, number> = { active: 0, invite: 1, suspended: 2 };
     return users
-      .filter(u => (filterTab === 'all' ? !u.removed || u.status !== 'suspended' : u.status === filterTab))
+      .filter(u => {
+        // المحذوف يختفي من كل القوائم، ويظهر بس في تبويب "محذوف" (لو احتجت ترجّعه)
+        if (filterTab === 'removed') return !!u.removed;
+        if (u.removed) return false;
+        return filterTab === 'all' || u.status === filterTab;
+      })
       .filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || (u.phone ?? '').includes(q))
       .sort((a, b) => Number(b.id === currentUser.id) - Number(a.id === currentUser.id)
         || order[a.status] - order[b.status]
@@ -197,10 +202,11 @@ export default function UserManagementScreen() {
   }, [users, filterTab, search, currentUser.id]);
 
   const counts = useMemo(() => ({
-    all: users.filter(u => !u.removed || u.status !== 'suspended').length,
-    active: users.filter(u => u.status === 'active').length,
+    all: users.filter(u => !u.removed).length,
+    active: users.filter(u => !u.removed && u.status === 'active').length,
     invite: users.filter(u => u.status === 'invite').length,
-    suspended: users.filter(u => u.status === 'suspended').length,
+    suspended: users.filter(u => !u.removed && u.status === 'suspended').length,
+    removed: users.filter(u => u.removed).length,
   }), [users]);
 
   // ── النموذج ──
@@ -471,7 +477,7 @@ export default function UserManagementScreen() {
           title={confirm?.kind === 'cancelInvite' ? 'إلغاء الدعوة' : 'إزالة من الفريق'}
           message={confirm?.kind === 'cancelInvite'
             ? `الكود يبطل فوراً، و"${confirm?.user.name}" ما يقدر يسجّل فيه.`
-            : `حساب "${confirm?.user.name}" يتوقف فوراً وما يقدر يدخل أو يشوف أي بيانات. تقدر ترجّعه من تبويب "موقوف".`}
+            : `حساب "${confirm?.user.name}" يتوقف فوراً وما يقدر يدخل أو يشوف أي بيانات. تقدر ترجّعه من تبويب "محذوف".`}
           confirmLabel={confirm?.kind === 'cancelInvite' ? 'إلغاء الدعوة' : 'إزالة'} variant="danger" />
       </View>
     );
