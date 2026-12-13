@@ -50,15 +50,51 @@ const OWNER_SUGGESTIONS = [
 ];
 
 /** يحوّل **غامق** لمقاطع نص */
-function Rich({ text, color, bold }: { text: string; color: string; bold: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
+function Rich({ text, color, bold, cursor }: { text: string; color: string; bold: string; cursor?: boolean }) {
+  // أثناء الكتابة ممكن يكون فيه ** مفتوحة — نقفلها مؤقتاً عشان ما تطلع النجوم
+  const fixed = (text.match(/\*\*/g)?.length ?? 0) % 2 ? text + '**' : text;
+  const parts = fixed.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
   return (
     <Text style={[s.msgText, { color }]}>
       {parts.map((p, i) => p.startsWith('**') && p.endsWith('**')
         ? <Text key={i} style={{ fontWeight: '700', color: bold }}>{p.slice(2, -2)}</Text>
         : <Text key={i}>{p}</Text>)}
+      {cursor ? <Text style={{ color: '#5B6CF0', fontWeight: '700' }}> ▍</Text> : null}
     </Text>
   );
+}
+
+/**
+ * كتابة حرف حرف مثل ChatGPT: النص يطلع تدريجياً بسرعة ثابتة ناعمة، حتى لو وصل الجواب كامل مرة وحدة
+ * (من الذاكرة) أو على دفعات كبيرة (البث). يسرّع لما يكون باقي كثير عشان ما يتأخر عن الجواب.
+ */
+function TypeText({ text, color, bold, live, onProgress, onDone }: {
+  text: string; color: string; bold: string; live: boolean; onProgress?: () => void; onDone?: () => void;
+}) {
+  const [n, setN] = useState(0);
+  const target = useRef(text);
+  target.current = text;
+  useEffect(() => {
+    let raf = 0, last = 0, cur = n;
+    const tick = (ts: number) => {
+      if (!last) last = ts;
+      const dt = Math.min(64, ts - last); last = ts;
+      const remain = target.current.length - cur;
+      if (remain > 0) {
+        // ~45 حرف/ثانية أساساً، ويتسارع مع الباقي (ما يتأخر أكثر من ثانيتين تقريباً)
+        const cps = Math.max(45, remain / 1.6);
+        cur = Math.min(target.current.length, cur + Math.max(1, Math.round(cps * dt / 1000)));
+        setN(cur);
+        onProgress?.();
+      } else if (!live) { onDone?.(); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live]);
+  const typing = live || n < text.length;
+  return <Rich text={text.slice(0, n)} color={color} bold={bold} cursor={typing} />;
 }
 
 function Orb({ onPress, size = ORB_SIZE }: { onPress?: () => void; size?: number }) {
@@ -142,6 +178,9 @@ export function AiOrb() {
   const gap = useBottomGap();
   const [open, setOpen]   = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+  // الرد اللي ينكتب الحين (رقمه في المحادثة) — الردود القديمة تطلع كاملة
+  const [typingIdx, setTypingIdx] = useState<number | null>(null);
+  const [streamLive, setStreamLive] = useState(false);
   // سجل المحادثات: محادثات المستخدم نفسه بس، آخر 20
   const [chatId, setChatId] = useState<string | null>(null);
   const [chats, setChats] = useState<AiChat[]>([]);
@@ -282,6 +321,7 @@ export function AiOrb() {
     const hit = history.length === 0 && ctxHash ? cachedAnswer(uid, q, ctxHash) : null;
     if (hit) {
       setTurns([{ role: 'user', text: q }, { role: 'model', text: hit }]);
+      setTypingIdx(1);
       const id = chatId ?? newChatId();
       if (!chatId) setChatId(id);
       saveChat(id, [{ role: 'user', text: q }, { role: 'model', text: hit }]).then(saved => {
@@ -295,12 +335,12 @@ export function AiOrb() {
     // الرد يظهر وهو ينكتب (بث)، فما ينتظر المستخدم الرد كامل
     let streaming = false;
     const onDelta = (full: string) => {
-      if (!streaming) { streaming = true; setBusy(false); setTurns(prev => [...prev, { role: 'model', text: full }]); }
+      if (!streaming) { streaming = true; setBusy(false); setStreamLive(true); setTypingIdx(history.length + 1); setTurns(prev => [...prev, { role: 'model', text: full }]); }
       else setTurns(prev => { const n = prev.slice(); n[n.length - 1] = { role: 'model', text: full }; return n; });
       scrollRef.current?.scrollToEnd({ animated: false });
     };
     const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + userRuleFor(), context, question: q, history, onDelta });
-    setBusy(false);
+    setBusy(false); setStreamLive(false);
     if (res.ok) {
       if (history.length === 0 && ctxHash) storeAnswer(uid, q, ctxHash, res.answer);
       setTurns(prev => {
@@ -308,6 +348,7 @@ export function AiOrb() {
         if (streaming) n[n.length - 1] = { role: 'model', text: res.answer }; else n.push({ role: 'model', text: res.answer });
         return n;
       });
+      setTypingIdx(history.length + 1);
       // نحفظ المحادثة في السجل (بدون ما نعطّل المستخدم لو فشل الحفظ)
       const id = chatId ?? newChatId();
       if (!chatId) setChatId(id);
@@ -415,13 +456,13 @@ export function AiOrb() {
     try { st.mr.state !== 'inactive' ? st.mr.stop() : (clearInterval(st.timer), stopTracks(), setRec('idle')); } catch { setRec('idle'); }
   };
 
-  const newChat = () => { setTurns([]); setError(null); setChatId(null); setShowHistory(false); };
+  const newChat = () => { setTypingIdx(null); setTurns([]); setError(null); setChatId(null); setShowHistory(false); };
   const openHistory = async () => {
     setShowHistory(true); setError(null); setHistoryLoading(true);
     try { setChats(await listMyChats()); } catch { /* نعرض اللي عندنا */ }
     setHistoryLoading(false);
   };
-  const openChat = (c: AiChat) => { setTurns(c.turns); setChatId(c.id); setShowHistory(false); setError(null); scrollEnd(); };
+  const openChat = (c: AiChat) => { setTypingIdx(null); setTurns(c.turns); setChatId(c.id); setShowHistory(false); setError(null); scrollEnd(); };
   const removeChat = (id: string) => {
     setChats(prev => prev.filter(c => c.id !== id));
     if (chatId === id) { setChatId(null); setTurns([]); }
@@ -528,14 +569,26 @@ export function AiOrb() {
               </View>
             ) : (
               <View key={i} style={[s.aiBubble, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                <Rich text={t.text} color={colors.text} bold={colors.text} />
-                <View style={s.actions}>
+                {i === typingIdx ? (
+                  <TypeText
+                    key={`type-${i}`}
+                    text={t.text}
+                    color={colors.text}
+                    bold={colors.text}
+                    live={streamLive}
+                    onProgress={() => scrollRef.current?.scrollToEnd({ animated: false })}
+                    onDone={() => setTypingIdx(null)}
+                  />
+                ) : (
+                  <Rich text={t.text} color={colors.text} bold={colors.text} />
+                )}
+                {i !== typingIdx && <View style={s.actions}>
                     <TouchableOpacity onPress={() => copyText(i, t.text)} style={s.actBtn} accessibilityLabel="نسخ الرد">
                       <Ionicons name={copied === i ? 'checkmark' : 'copy-outline'} size={17} color={copied === i ? colors.success : colors.textSecondary} />
                       <Text style={[s.actText, { color: colors.textSecondary }]}>{copied === i ? 'تم النسخ' : 'نسخ'}</Text>
                     </TouchableOpacity>
-                  </View>
-                {linksFor(t.text).length > 0 && (
+                  </View>}
+                {i !== typingIdx && linksFor(t.text).length > 0 && (
                   <View style={s.links}>
                     {linksFor(t.text).map(l => (
                       <TouchableOpacity key={l.route} onPress={() => { setOpen(false); router.push(l.route as any); }} style={[s.link, { borderColor: colors.border, backgroundColor: colors.card }]}>
