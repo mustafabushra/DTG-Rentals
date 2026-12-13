@@ -15,7 +15,7 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 import { shouldShowBottomBar } from '../navigation/WebBottomBar';
 import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
-import { askAI } from '../../lib/aiEngine';
+import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
@@ -113,6 +113,9 @@ const ORB_CSS = `
  filter: blur(1.5px); animation: dtgOrbSpin 3.6s linear infinite;}
 
 .dtg-orb-fly .dtg-orb::after{opacity:.4}
+
+.dtg-rec-dot{width:10px;height:10px;border-radius:50%;background:#E5484D;flex-shrink:0;animation:dtgRecPulse 1s ease-in-out infinite}
+@keyframes dtgRecPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
 @keyframes dtgBigGlow{0%,100%{box-shadow:0 0 0 2px rgba(160,205,255,.35) inset,0 0 22px 6px rgba(64,140,255,.45),0 10px 40px rgba(20,60,160,.35)}
  50%{box-shadow:0 0 0 2px rgba(190,225,255,.55) inset,0 0 46px 16px rgba(80,155,255,.75),0 10px 40px rgba(20,60,160,.35)}}
 @keyframes dtgShine{0%,100%{opacity:.35;transform:scale(.96)}50%{opacity:1;transform:scale(1.02)}}
@@ -142,6 +145,11 @@ export function AiOrb() {
   const [chatId, setChatId] = useState<string | null>(null);
   const [chats, setChats] = useState<AiChat[]>([]);
   const [showHistory, setShowHistory] = useState(false);
+  // السؤال بالصوت: يسجّل، ثم Gemini يحوّله لنص (يفهم اللهجات)، ثم ينرسل كسؤال عادي
+  const [rec, setRec] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [recSecs, setRecSecs] = useState(0);
+  const recRef = useRef<{ mr: any; stream: any; chunks: Blob[]; timer: any; cancelled: boolean } | null>(null);
+  const canRecord = Platform.OS === 'web' && typeof navigator !== 'undefined' && !!(navigator as any).mediaDevices?.getUserMedia && typeof (globalThis as any).MediaRecorder !== 'undefined';
   const [historyLoading, setHistoryLoading] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy]   = useState(false);
@@ -194,6 +202,14 @@ export function AiOrb() {
     ) : '',
     [open, properties, units, contracts, tenants, payments, bookings, systemSettings?.currency],
   );
+
+  // قفل المحادثة وهو يسجّل: نلغي التسجيل ونطفي المايك
+  useEffect(() => {
+    const st = recRef.current;
+    if (open || !st) return;
+    st.cancelled = true;
+    try { if (st.mr.state !== 'inactive') st.mr.stop(); } catch {}
+  }, [open]);
 
   if (!isAuthenticated || (drawerOpen && !desktop)) return null;
   // في الجوال: بس في صفحات الأقسام (ما نغطي أزرار الحفظ في النماذج)
@@ -248,6 +264,54 @@ export function AiOrb() {
       setError(res.message);
     }
     scrollEnd();
+  };
+
+  const stopTracks = () => { try { recRef.current?.stream?.getTracks().forEach((t: any) => t.stop()); } catch {} };
+  const startRec = async () => {
+    if (rec !== 'idle' || busy) return;
+    setError(null);
+    let stream: any;
+    try { stream = await (navigator as any).mediaDevices.getUserMedia({ audio: true }); }
+    catch { setError('ما قدرت أوصل للمايك. اسمح للتطبيق يستخدم المايك من إعدادات الجوال، وجرّب مرة ثانية.'); return; }
+    const MR = (globalThis as any).MediaRecorder;
+    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/aac'].find(m => MR.isTypeSupported?.(m)) || '';
+    const mr = new MR(stream, mime ? { mimeType: mime } : undefined);
+    const st = { mr, stream, chunks: [] as Blob[], timer: null as any, cancelled: false };
+    recRef.current = st;
+    mr.ondataavailable = (e: any) => { if (e.data?.size) st.chunks.push(e.data); };
+    mr.onstop = async () => {
+      clearInterval(st.timer); stopTracks();
+      if (st.cancelled || st.chunks.length === 0) { setRec('idle'); return; }
+      setRec('transcribing');
+      try {
+        const blob = new Blob(st.chunks, { type: mr.mimeType || mime || 'audio/webm' });
+        const b64: string = await new Promise((res, rej) => {
+          const fr = new FileReader();
+          fr.onload = () => res(String(fr.result).split(',')[1] ?? '');
+          fr.onerror = () => rej(fr.error);
+          fr.readAsDataURL(blob);
+        });
+        const text = await transcribeAudio(b64, blob.type);
+        setRec('idle');
+        if (!text) { setError('ما سمعت كلام واضح. جرّب مرة ثانية وقرّب الجوال.'); return; }
+        ask(text);
+      } catch (e: any) {
+        setRec('idle');
+        setError(String(e?.message || 'ما قدرت أفهم التسجيل. جرّب مرة ثانية.'));
+      }
+    };
+    mr.start(250);
+    setRecSecs(0); setRec('recording');
+    st.timer = setInterval(() => setRecSecs(x => {
+      if (x + 1 >= 60) { try { mr.stop(); } catch {} }
+      return x + 1;
+    }), 1000);
+  };
+  const stopRec = (cancel = false) => {
+    const st = recRef.current;
+    if (!st) return;
+    st.cancelled = cancel;
+    try { st.mr.state !== 'inactive' ? st.mr.stop() : (clearInterval(st.timer), stopTracks(), setRec('idle')); } catch { setRec('idle'); }
   };
 
   const newChat = () => { setTurns([]); setError(null); setChatId(null); setShowHistory(false); };
@@ -399,7 +463,25 @@ export function AiOrb() {
           }, React.createElement('div', { className: 'dtg-orb' }))}
 
           {!notEnabled && !showHistory && (
-            <View style={[s.inputRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <View style={[s.inputRow, { borderColor: rec === 'recording' ? colors.danger : colors.border, backgroundColor: colors.card }]}>
+              {rec !== 'idle' ? (
+                <View style={[s.recInfo]}>
+                  {rec === 'recording' ? (
+                    <>
+                      {Platform.OS === 'web' && React.createElement('span', { className: 'dtg-rec-dot', 'aria-hidden': true })}
+                      <Text style={[s.recText, { color: colors.text }]}>أسمعك… {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, '0')}</Text>
+                      <TouchableOpacity onPress={() => stopRec(true)} style={s.iconBtn} accessibilityLabel="إلغاء التسجيل">
+                        <Text style={[s.recCancel, { color: colors.textSecondary }]}>إلغاء</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <>
+                      <ActivityIndicator size="small" color={colors.primary} />
+                      <Text style={[s.recText, { color: colors.textSecondary }]}>أكتب اللي قلته…</Text>
+                    </>
+                  )}
+                </View>
+              ) : (
               <TextInput
                 value={draft}
                 onChangeText={setDraft}
@@ -411,9 +493,21 @@ export function AiOrb() {
                 editable={!busy}
                 multiline={false}
               />
+              )}
+              {canRecord && !draft.trim() && rec !== 'transcribing' ? (
+                <TouchableOpacity
+                  onPress={rec === 'recording' ? () => stopRec(false) : startRec}
+                  disabled={busy}
+                  style={[s.send, { backgroundColor: rec === 'recording' ? colors.danger : busy ? '#C3C9F7' : '#5B6CF0' }]}
+                  accessibilityLabel={rec === 'recording' ? 'إيقاف وإرسال' : 'اسأل بالصوت'}
+                >
+                  <Ionicons name={rec === 'recording' ? 'stop' : 'mic'} size={rec === 'recording' ? 20 : 24} color="#fff" />
+                </TouchableOpacity>
+              ) : rec === 'transcribing' ? null : (
               <TouchableOpacity onPress={() => ask(draft)} disabled={busy || !draft.trim()} style={[s.send, { backgroundColor: busy || !draft.trim() ? '#C3C9F7' : '#5B6CF0' }]} accessibilityLabel="إرسال">
                 <Ionicons name="arrow-up" size={24} color="#fff" />
               </TouchableOpacity>
+              )}
             </View>
           )}
         </View>
@@ -455,6 +549,9 @@ const s = StyleSheet.create({
   histItem: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 },
   histTitle: { fontSize: 15, fontWeight: '600', textAlign: 'right' },
   histMeta: { fontSize: 12, textAlign: 'right', marginTop: 3 },
+  recInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, minHeight: 44 },
+  recText: { flex: 1, fontSize: 16, textAlign: 'right' },
+  recCancel: { fontSize: 14, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: 4, marginTop: 8 },
   actBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 10 },
   actText: { fontSize: 12, fontWeight: '600' },

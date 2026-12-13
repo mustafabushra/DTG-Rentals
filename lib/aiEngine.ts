@@ -179,3 +179,55 @@ export async function askAI(args: { system: string; context: string; question: s
   }
   return { ok: false, code: 'ERROR', message: 'ما قدرت أوصل للمساعد. جرّب بعد شوي.' };
 }
+
+const TRANSCRIBE_PROMPT =
+  'هذا تسجيل صوتي لسؤال من مستخدم تطبيق إدارة عقارات. اكتب الكلام اللي انقال حرفياً بالعربي وبنفس لهجته، ' +
+  'وأسماء الأشخاص والأماكن والأرقام كما انقالت. اكتب النص فقط بدون أي مقدمة أو شرح. ' +
+  'لو ما فيه كلام واضح، اكتب علامة - بس.';
+
+/**
+ * يحوّل تسجيل صوتي لنص (Gemini يفهم اللهجات). نفس ترتيب askAI: Firebase AI Logic، ثم مفتاح المساعد.
+ * يرجع النص، أو '' لو ما فيه كلام، أو يرمي خطأ برسالة جاهزة للمستخدم.
+ */
+export async function transcribeAudio(base64: string, mimeType: string): Promise<string> {
+  const mime = (mimeType || 'audio/webm').split(';')[0];
+  const clean = (t: string) => { const x = t.trim().replace(/^["«]|["»]$/g, '').trim(); return x === '-' || x === '—' ? '' : x; };
+
+  if (firebaseState !== false) {
+    try {
+      const { getAI, getGenerativeModel, GoogleAIBackend } = await import('firebase/ai');
+      const ai = getAI(app, { backend: new GoogleAIBackend() });
+      const model = firebaseState && typeof firebaseState === 'object' ? firebaseState.model : FIREBASE_MODELS[0];
+      const m = getGenerativeModel(ai, { model, generationConfig: { temperature: 0, maxOutputTokens: 512 } });
+      const res = await withTimeout(m.generateContent([{ inlineData: { data: base64, mimeType: mime } }, { text: TRANSCRIBE_PROMPT }] as any), 20_000);
+      if (res) return clean(res.response.text());
+    } catch (e) {
+      if (isNotEnabled(e)) { firebaseState = false; try { localStorage.setItem('dtg-ai-fb-off-v2', String(Date.now())); } catch {} }
+    }
+  }
+
+  if (keyConfig === undefined) {
+    try { keyConfig = await loadAssistantConfig(getActiveOrgId()); } catch { keyConfig = null; }
+  }
+  if (keyConfig?.apiKey && keyConfig.enabled !== false) {
+    const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', ...KEY_FALLBACKS].filter(Boolean) as string[])];
+    const body = JSON.stringify({
+      contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data: base64 } }, { text: TRANSCRIBE_PROMPT }] }],
+      generationConfig: { temperature: 0, maxOutputTokens: 512 },
+    });
+    for (const model of models) {
+      try {
+        const r = await withTimeout(fetch(`${GEMINI}/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': keyConfig.apiKey }, body,
+        }), 20_000);
+        if (!r) continue;
+        if (!r.ok) { if ([400, 401, 403].includes(r.status)) break; continue; }
+        const j = await r.json();
+        const parts = j?.candidates?.[0]?.content?.parts ?? [];
+        return clean(parts.filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join(''));
+      } catch { /* نجرّب اللي بعده */ }
+    }
+    throw new Error('ما قدرت أفهم التسجيل الحين. جرّب مرة ثانية أو اكتب سؤالك.');
+  }
+  throw new Error(firebaseState === false ? 'المساعد مو مفعّل لحسابك للحين.' : 'ما قدرت أفهم التسجيل الحين. جرّب مرة ثانية.');
+}
