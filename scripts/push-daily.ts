@@ -127,30 +127,35 @@ async function main() {
       const handoverLast = handover.filter(c => (c.handover?.formDeadline ?? '') <= today);
       const ending = C.filter(c => c.status === 'active' && !c.closedAt && (c.endDate ?? '') >= today && (c.endDate ?? '') <= addDays(today, 30));
 
+      // اختيارات المستخدم في الإعدادات ← "نبّهني عن"
+      const prefs = { contracts: true, payments: true, documents: true, maintenance: true, ...((await getDoc(`users/${s.userId}`))?.notificationPrefs || {}) };
       const lines: string[] = [];
       let url = '/';
-      if (SLOT === 'morning') {
-        if (deposit.length) { lines.push(`${deposit.length} شيك لازم يتودع (${deposit[0].tenantName}${deposit.length > 1 ? '…' : ''})`); url = '/cheques'; }
-        if (bounced.length) { lines.push(`${bounced.length} شيك مرتد`); url = '/cheques'; }
-        if (overdue.length) {
+      if (SLOT === 'test') {
+        lines.push('هذا إشعار تجريبي ✅ الإشعارات شغالة على جوالك.');
+        lines.push('بيوصلك ملخص الصبح 9 وتذكير العصر 4.');
+      } else if (SLOT === 'morning') {
+        if (prefs.payments && deposit.length) { lines.push(`${deposit.length} شيك لازم يتودع (${deposit[0].tenantName}${deposit.length > 1 ? '…' : ''})`); url = '/cheques'; }
+        if (prefs.payments && bounced.length) { lines.push(`${bounced.length} شيك مرتد`); url = '/cheques'; }
+        if (prefs.payments && overdue.length) {
           const byCur: Record<string, number> = {};
           for (const p of overdue) byCur[p.currency || 'SAR'] = (byCur[p.currency || 'SAR'] || 0) + Number(p.amount || 0);
           lines.push(`${overdue.length} دفعة متأخرة: ${Object.entries(byCur).map(([c, v]) => `${fmt(v)} ${c === 'SAR' ? 'ر.س' : c === 'AED' ? 'د.إ' : c}`).join(' + ')}`);
           if (url === '/') url = '/payments';
         }
-        if (handover.length) lines.push(`${handover.length} نموذج استلام في إيجار قرّبت مهلته`);
-        if (ending.length) lines.push(`${ending.length} عقد ينتهي خلال 30 يوم (${tenantName(ending[0].tenantId)}${ending.length > 1 ? '…' : ''})`);
+        if (prefs.contracts && handover.length) lines.push(`${handover.length} نموذج استلام في إيجار قرّبت مهلته`);
+        if (prefs.contracts && ending.length) lines.push(`${ending.length} عقد ينتهي خلال 30 يوم (${tenantName(ending[0].tenantId)}${ending.length > 1 ? '…' : ''})`);
       } else {
-        if (depositUrgent.length) { lines.push(`${depositUrgent.map(r => r.tenantName).slice(0, 2).join('، ')}: شيك ${depositUrgent.length > 1 ? 'شيكات موعدها' : 'موعده'} اليوم أو فات وما انودع`); url = '/cheques'; }
-        if (handoverLast.length) lines.push(`نموذج استلام ${tenantName(handoverLast[0].tenantId)} في إيجار آخر يوم له`);
+        if (prefs.payments && depositUrgent.length) { lines.push(`${depositUrgent.map(r => r.tenantName).slice(0, 2).join('، ')}: شيك ${depositUrgent.length > 1 ? 'شيكات موعدها' : 'موعده'} اليوم أو فات وما انودع`); url = '/cheques'; }
+        if (prefs.contracts && handoverLast.length) lines.push(`نموذج استلام ${tenantName(handoverLast[0].tenantId)} في إيجار آخر يوم له`);
       }
       if (!lines.length) continue;
 
       const payload = JSON.stringify({
-        title: SLOT === 'morning' ? 'DTG Rentals — مهام اليوم' : 'DTG Rentals — تذكير',
+        title: SLOT === 'test' ? 'DTG Rentals' : SLOT === 'morning' ? 'DTG Rentals — مهام اليوم' : 'DTG Rentals — تذكير',
         body: lines.join('\n'),
         url,
-        tag: `dtg-${SLOT}-${today}`,
+        tag: `dtg-${SLOT}-${today}${SLOT === 'test' ? '-' + Date.now() : ''}`,
       });
       if (DRY) { console.log('DRY', s.id.slice(-6), lines.length); continue; }
       try {

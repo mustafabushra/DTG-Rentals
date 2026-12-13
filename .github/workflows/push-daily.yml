@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: '0 6 * * *'
     - cron: '0 13 * * *'
-  # أول مرة/بعد أي تعديل على السكربت: تشغيل تجريبي بدون إرسال (يجهّز مفاتيح VAPID)
+  # بعد أي تعديل على السكربت: يرسل «إشعار تجريبي» للمشتركين (عشان نتأكد إن الإرسال شغال)
   push:
     branches: [main]
     paths: ['scripts/push-daily.ts', '.github/workflows/push-daily.yml']
@@ -25,8 +25,8 @@ jobs:
       - name: Send
         env:
           RT: ${{ secrets.FIREBASE_TOKEN }}
-          SLOT: ${{ github.event.inputs.slot }}
-          DRY: ${{ github.event_name == 'push' && '1' || github.event.inputs.dry }}
+          SLOT: ${{ github.event_name == 'push' && 'test' || github.event.inputs.slot }}
+          DRY: ${{ github.event.inputs.dry }}
           NODE_PATH: /tmp/pd/node_modules
         run: |
           ln -s /tmp/pd/node_modules node_modules
