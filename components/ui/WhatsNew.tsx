@@ -12,6 +12,13 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 type Item = { icon: keyof typeof Ionicons.glyphMap; title: string; text: string; cta?: string; action?: 'sanad' | string };
 const RELEASES: { id: string; title: string; items: Item[] }[] = [
   {
+    id: '2026-12-13b',
+    title: 'جديد في التطبيق',
+    items: [
+      { icon: 'notifications', title: 'إشعارات على جوالك', text: 'ملخص الصبح الساعة 9 وتذكير العصر الساعة 4: الشيكات اللي تتودع، والمتأخرات، والعقود اللي تنتهي.', cta: 'فعّلها من الإعدادات', action: '/settings' },
+    ],
+  },
+  {
     id: '2026-12-13',
     title: 'جديد في التطبيق',
     items: [
@@ -34,14 +41,18 @@ export function WhatsNew() {
   const { colors } = useAppTheme();
   const pathname = usePathname() ?? '';
   const [show, setShow] = useState(false);
-  const rel = RELEASES[0];
+  // كل الإصدارات اللي ما شافها (الأحدث أول) في نافذة وحدة
+  const [seen, setSeen] = useState('');
+  const unseen = RELEASES.filter(r => r.id > seen);
+  const rel = { id: RELEASES[0].id, title: 'جديد في التطبيق', items: unseen.flatMap(r => r.items) };
 
   useEffect(() => {
     if (!isAuthenticated || Platform.OS !== 'web') return;
     if (/^\/(login|register|about|auth)/.test(pathname)) return;
-    let seen = '';
-    try { seen = localStorage.getItem(KEY) || ''; } catch {}
-    if (seen === rel.id) return;
+    let sv = '';
+    try { sv = localStorage.getItem(KEY) || ''; } catch {}
+    setSeen(sv);
+    if (sv >= RELEASES[0].id) return;
     const t = setTimeout(() => setShow(true), 1500); // بعد ما تستقر الشاشة
     return () => clearTimeout(t);
   }, [isAuthenticated, pathname]);

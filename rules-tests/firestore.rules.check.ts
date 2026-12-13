@@ -208,3 +208,12 @@ describe('عدّاد الاستخدام', () => {
     await assertFails(setDoc(d('outsider', 'usage', '2026-12'), { aiRequests: 9 }, { merge: true }));
   });
 });
+
+describe('اشتراكات الإشعارات', () => {
+  it('كل واحد يسجّل جهازه بصلاحيته الحقيقية بس', async () => {
+    await assertSucceeds(setDoc(d('ownerA', 'pushSubs', 's1'), { userId: 'ownerA', role: 'owner', ownerId: 'oA', sub: { endpoint: 'x' } }));
+    await assertFails(setDoc(d('ownerA', 'pushSubs', 's2'), { userId: 'ownerA', role: 'admin', ownerId: null, sub: { endpoint: 'x' } }));
+    await assertFails(setDoc(d('ownerA', 'pushSubs', 's3'), { userId: 'ownerB', role: 'owner', ownerId: 'oB', sub: { endpoint: 'x' } }));
+    await assertFails(getDoc(d('admin', 'pushSubs', 's1')));
+  });
+});

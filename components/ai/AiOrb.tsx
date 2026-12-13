@@ -742,7 +742,7 @@ export function AiOrb() {
 
           {voiceOn && (
             <View style={[s.voiceWrap, { backgroundColor: panelBg, paddingTop: desktop ? 16 : Math.max(16, insets.top), paddingBottom: desktop ? 24 : Math.max(24, insets.bottom + 12) }]}>
-              <TouchableOpacity onPress={endVoice} style={s.voiceTopClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="إنهاء المحادثة الصوتية">
+              <TouchableOpacity onPress={endVoice} style={[s.voiceTopClose, { top: desktop ? 14 : insets.top + 6 }]} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="إنهاء المحادثة الصوتية">
                 <Text style={[s.voiceTopCloseText, { color: colors.textSecondary }]}>إنهاء</Text>
               </TouchableOpacity>
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingHorizontal: 24 }}>

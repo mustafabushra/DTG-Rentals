@@ -164,3 +164,31 @@ self.addEventListener('message', event => {
     });
   }
 });
+
+// ── إشعارات الجوال (يرسلها scripts/push-daily.ts من GitHub مرتين باليوم) ──
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
+  const title = d.title || 'DTG Rentals';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: d.body || '',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: d.tag || 'dtg',
+    data: { url: d.url || '/' },
+    dir: 'rtl',
+    lang: 'ar',
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) {
+      try { await c.focus(); if ('navigate' in c) await c.navigate(url); return; } catch (e) { /* نجرّب نفتح جديد */ }
+    }
+    await self.clients.openWindow(url);
+  })());
+});

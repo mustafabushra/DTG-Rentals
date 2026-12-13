@@ -1,0 +1,33 @@
+name: push-daily
+# إشعارات الجوال: 9 الصبح و4 العصر بتوقيت السعودية (06:00 و13:00 UTC). مجاني ضمن دقائق GitHub.
+on:
+  schedule:
+    - cron: '0 6 * * *'
+    - cron: '0 13 * * *'
+  # أول مرة/بعد أي تعديل على السكربت: تشغيل تجريبي بدون إرسال (يجهّز مفاتيح VAPID)
+  push:
+    branches: [main]
+    paths: ['scripts/push-daily.ts', '.github/workflows/push-daily.yml']
+  workflow_dispatch:
+    inputs:
+      slot: { description: 'morning / afternoon', required: false, default: '' }
+      dry: { description: '1 = بدون إرسال', required: false, default: '' }
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install
+        run: mkdir -p /tmp/pd && cd /tmp/pd && npm init -y >/dev/null && npm i --silent web-push@3.6.7 tsx@4.19.2
+      - name: Send
+        env:
+          RT: ${{ secrets.FIREBASE_TOKEN }}
+          SLOT: ${{ github.event.inputs.slot }}
+          DRY: ${{ github.event_name == 'push' && '1' || github.event.inputs.dry }}
+          NODE_PATH: /tmp/pd/node_modules
+        run: |
+          ln -s /tmp/pd/node_modules node_modules
+          /tmp/pd/node_modules/.bin/tsx scripts/push-daily.ts

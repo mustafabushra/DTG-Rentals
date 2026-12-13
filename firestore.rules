@@ -96,7 +96,7 @@ service cloud.firestore {
     // سجل التدقيق — فتُبطل قاعدته الخاصة التي تقصر التعديل على المدير الأعلى.
     // وسجل تدقيق قابل للتعديل = لا سجل تدقيق.
     function isProtectedCol(col) {
-      return col in ['auditLogs', 'managedUsers', 'errorLogs', 'aiChats'];
+      return col in ['auditLogs', 'managedUsers', 'errorLogs', 'aiChats', 'pushSubs'];
     }
 
     function isSecretDoc(col, docId) {
@@ -259,6 +259,15 @@ service cloud.firestore {
         && request.resource.data.message is string && request.resource.data.message.size() <= 600
         && request.resource.data.keys().size() <= 16;
       allow update: if false;
+    }
+
+    // ── اشتراكات إشعارات الجوال: كل مستخدم يدير اشتراك جهازه بس (الإرسال من GitHub بصلاحية المشروع) ──
+    match /orgs/{orgId}/pushSubs/{subId} {
+      allow read, delete: if canRead() && isSameOrg(orgId) && resource.data.userId == request.auth.uid;
+      allow create, update: if canRead() && isSameOrg(orgId)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.role == userRole()
+        && request.resource.data.get('ownerId', null) == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('ownerId', null);
     }
 
     // ── عدّاد الاستخدام الشهري (حدود سند والصوت): كل عضو يقرأ ويزيد العدّاد بس ──

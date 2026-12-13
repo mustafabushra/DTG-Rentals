@@ -1,4 +1,5 @@
 import { roleLabel } from '../utils/roleUtils';
+import { enablePush, disablePush, pushState } from '../lib/push';
 import { displayLogin } from '../lib/invites';
 import { Toggle } from '../components/ui/Toggle';
 import React, { useState, useEffect } from 'react';
@@ -23,6 +24,15 @@ import {
 
 export default function SettingsScreen() {
   const insets   = useSafeAreaInsets();
+  // إشعارات الجوال (مرتين باليوم: 9 الصبح و4 العصر)
+  const [pushOn, setPushOn] = useState(() => { try { return pushState() === 'granted' && localStorage.getItem('dtg-push-on') === '1'; } catch { return false; } });
+  const pushSub = (() => {
+    const st = typeof window !== 'undefined' ? pushState() : 'unsupported';
+    if (st === 'needs-install') return 'في الآيفون: افتح التطبيق من أيقونة الشاشة الرئيسية عشان تشتغل';
+    if (st === 'unsupported') return 'جهازك ما يدعمها';
+    if (st === 'denied') return 'مقفولة من إعدادات الجوال';
+    return 'ملخص 9 الصبح وتذكير 4 العصر: الشيكات والمتأخرات والعقود';
+  })();
   const { colors } = useAppTheme();
   const {
     currentUser, logout,
@@ -259,6 +269,15 @@ export default function SettingsScreen() {
         {/* ── الإشعارات ── */}
         <SectionHeader title="نبّهني عن" />
         <Group>
+          <Item icon="notifications-outline" label="إشعارات على الجوال"
+            sub={pushSub}
+            isSwitch switchVal={pushOn} onSwitch={async v => {
+              if (v) {
+                const err = await enablePush({ id: currentUser.id, role: currentUser.role, ownerId: (currentUser as any).ownerId });
+                if (err) { if (typeof window !== 'undefined') window.alert(err); setPushOn(false); }
+                else setPushOn(true);
+              } else { await disablePush(); setPushOn(false); }
+            }} />
           <Item icon="document-text-outline" label="العقود" sub="قرب انتهاء العقود والعقود المنتهية"
             isSwitch switchVal={notificationPrefs.contracts} onSwitch={v => setNotificationPref('contracts', v)} />
           <Item icon="cash-outline" label="الدفعات" sub="المتأخرة والمستحقة خلال أسبوع"

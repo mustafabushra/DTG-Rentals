@@ -160,10 +160,23 @@ export async function askAI(args: { system: string; context: string; question: s
   if (!(await aiAllowed())) {
     return { ok: false, code: 'ERROR', message: 'وصلنا الحد الشهري لأسئلة سند. يرجع يشتغل أول الشهر الجاي، أو المدير يرفع الحد من ضبط المساعد.' };
   }
+  const t0 = Date.now();
+  TRACE = [];
   const res = await askAIInner(args);
   if (res.ok) bump('aiRequests', 1);
+  // قياس: لو الرد أخذ أكثر من 6 ثواني نسجّل وين راح الوقت (في سجل الأخطاء) عشان نعرف السبب
+  const total = Date.now() - t0;
+  if (total > 6000) {
+    try {
+      const { reportError } = await import('./errorReporter');
+      reportError(new Error(`AI_SLOW ${total}ms ok=${res.ok} ` + TRACE.join(' | ')), 'ai-perf');
+    } catch {}
+  }
   return res;
 }
+
+let TRACE: string[] = [];
+const tr = (s: string) => { TRACE.push(s); };
 
 async function askAIInner(args: { system: string; context: string; question: string; history?: ChatTurn[]; onDelta?: (full: string) => void }): Promise<AiResult> {
   const history = args.history ?? [];
@@ -173,8 +186,13 @@ async function askAIInner(args: { system: string; context: string; question: str
       // مهلة لأول حرف (مو للرد كامل): لو النموذج ما بدأ خلال 8 ثواني ننتقل للطريق الثاني
       let started = false;
       const onDelta = args.onDelta ? (full: string) => { started = true; args.onDelta!(full); } : undefined;
-      const run = viaFirebase(args.system, args.context, args.question, history, onDelta);
+      const tf = Date.now();
+      let firstAt = 0;
+      const onDelta2 = onDelta ? (full: string) => { if (!firstAt) firstAt = Date.now() - tf; onDelta(full); } : undefined;
+      const run = viaFirebase(args.system, args.context, args.question, history, onDelta2);
+      run.catch(e => tr(`fb-err ${Date.now() - tf}ms ${String((e as any)?.message ?? e).slice(0, 80)}`));
       let answer = await withTimeout(run, 8_000);
+      tr(`fb ${Date.now() - tf}ms first=${firstAt} ${answer === null ? (started ? 'slow' : 'timeout') : 'ok'} model=${firebaseState && typeof firebaseState === 'object' ? firebaseState.model : '?'} ctx=${args.context.length}`);
       // بدأ يكتب: نعطيه وقت يكمّل، بس مو للأبد (لو علّق البث ننتقل للطريق الثاني)
       if (answer === null && started) answer = await withTimeout(run, 30_000);
       if (answer === null) throw new Error('TIMEOUT');
@@ -212,7 +230,9 @@ async function askAIInner(args: { system: string; context: string; question: str
         const j = JSON.parse(body); j.generationConfig.thinkingConfig = tc; return JSON.stringify(j);
       };
       for (const model of models) {
+        const tk = Date.now();
         let r = await streamKey(keyConfig.apiKey, model, bodyFor(model), args.onDelta);
+        tr(`key ${model} ${Date.now() - tk}ms ${r.ok ? 'ok' : `fail status=${(r as any).status ?? '-'} timeout=${(r as any).timeout ?? '-'}`}`);
         if (!r.ok && r.status === 400 && THINK_OFF_OK) { THINK_OFF_OK = false; r = await streamKey(keyConfig.apiKey, model, body, args.onDelta); }
         if (r.ok) { KEY_MODEL = model; return { ok: true, answer: r.text, via: 'key' }; }
         if (r.status && [400, 401, 403].includes(r.status)) return { ok: false, code: 'ERROR', message: 'مفتاح المساعد فيه مشكلة. راجع "ضبط المساعد".' };
