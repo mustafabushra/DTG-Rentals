@@ -1,3 +1,4 @@
+import { WhatsNew } from '../components/ui/WhatsNew';
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -125,6 +126,7 @@ function StackContent() {
           <WebSidebar />
           <View style={{ flex: 1 }}><NoticeBanner topInset={false} />{stack}</View>
           <AiOrb />
+          <WhatsNew />
         </View>
       );
     }
@@ -140,6 +142,7 @@ function StackContent() {
         <NoticeBanner topInset={false} />
         <WebBottomBar />
         <AiOrb />
+        <WhatsNew />
         <WebDrawer />
       </View>
     );

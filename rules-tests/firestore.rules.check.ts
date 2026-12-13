@@ -198,3 +198,13 @@ describe('محادثات سند', () => {
     await assertFails(setDoc(d('ownerB', 'aiChats', 'chatA'), { userId: 'ownerB', title: 'x', turns: [], at: 3 }));
   });
 });
+
+describe('عدّاد الاستخدام', () => {
+  it('أي عضو يزيد العدّاد، وما أحد ينقصه أو يضيف حقول', async () => {
+    await assertSucceeds(setDoc(d('ownerA', 'usage', '2026-12'), { aiRequests: 1 }, { merge: true }));
+    await assertSucceeds(setDoc(d('ownerB', 'usage', '2026-12'), { aiRequests: 2, ttsChars: 50 }, { merge: true }));
+    await assertFails(setDoc(d('ownerB', 'usage', '2026-12'), { aiRequests: 0 }, { merge: true }));
+    await assertFails(setDoc(d('ownerB', 'usage', '2026-12'), { hack: 1 }, { merge: true }));
+    await assertFails(setDoc(d('outsider', 'usage', '2026-12'), { aiRequests: 9 }, { merge: true }));
+  });
+});

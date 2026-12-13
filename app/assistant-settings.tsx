@@ -19,6 +19,7 @@ import { AlertModal, ConfirmModal } from '../components/ui/Modal';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { getOne, setOne, getActiveOrgId } from '../lib/firestoreService';
 import { listModels, pickModel } from '../lib/assistantClient';
+import { VoiceLimitsCard } from '../components/ai/VoiceLimitsCard';
 
 const KEY_DOC = 'assistant';
 
@@ -234,6 +235,8 @@ export default function AssistantSettingsScreen() {
           <Ionicons name="save-outline" size={18} color="#FFF" />
           <Text style={styles.saveText}>{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Text>
         </TouchableOpacity>
+
+        <VoiceLimitsCard />
 
         {hasKey && (
           <TouchableOpacity

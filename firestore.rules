@@ -261,6 +261,17 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // ── عدّاد الاستخدام الشهري (حدود سند والصوت): كل عضو يقرأ ويزيد العدّاد بس ──
+    match /orgs/{orgId}/usage/{month} {
+      allow read: if canRead() && isSameOrg(orgId);
+      allow create: if canRead() && isSameOrg(orgId)
+        && request.resource.data.keys().hasOnly(['aiRequests', 'ttsChars']);
+      allow update: if canRead() && isSameOrg(orgId)
+        && request.resource.data.keys().hasOnly(['aiRequests', 'ttsChars'])
+        && request.resource.data.get('aiRequests', 0) >= resource.data.get('aiRequests', 0)
+        && request.resource.data.get('ttsChars', 0) >= resource.data.get('ttsChars', 0);
+    }
+
     // ── محادثات سند: كل مستخدم يقرأ ويكتب محادثاته هو بس (حتى المدير ما يشوف محادثات غيره) ──
     match /orgs/{orgId}/aiChats/{chatId} {
       allow read, delete: if canRead() && isSameOrg(orgId)

@@ -10,6 +10,7 @@
  * البيانات المرسلة تُبنى من اللي محمّل عند المستخدم أصلاً — والقواعد تعزل كل مالك
  * ببياناته — فالمساعد ما يعرف إلا اللي يحق للسائل يشوفه.
  */
+import { aiAllowed, bump } from './usage';
 import app from './firebase';
 import { askAssistant, loadAssistantConfig, type AssistantConfig, type ChatTurn } from './assistantClient';
 import { getActiveOrgId } from './firestoreService';
@@ -127,9 +128,13 @@ async function streamKey(key: string, model: string, body: string, onDelta: (ful
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '', full = '';
+    let idle: any = null;
+    const bump = () => { clearTimeout(idle); idle = setTimeout(() => ctrl.abort(), 15_000); }; // لو وقف البث 15 ثانية
+    bump();
     for (;;) {
       const { value, done } = await reader.read();
-      if (done) break;
+      bump();
+      if (done) { clearTimeout(idle); break; }
       buf += dec.decode(value, { stream: true });
       let i: number;
       while ((i = buf.indexOf('\n')) >= 0) {
@@ -143,6 +148,7 @@ async function streamKey(key: string, model: string, body: string, onDelta: (ful
         } catch {}
       }
     }
+    clearTimeout(idle);
     return full.trim() ? { ok: true, text: full.trim() } : { ok: false };
   } catch {
     return { ok: false, timeout: !gotFirst };
@@ -150,6 +156,16 @@ async function streamKey(key: string, model: string, body: string, onDelta: (ful
 }
 
 export async function askAI(args: { system: string; context: string; question: string; history?: ChatTurn[]; onDelta?: (full: string) => void }): Promise<AiResult> {
+  // الحد الشهري (عشان ما تطلع فاتورة)
+  if (!(await aiAllowed())) {
+    return { ok: false, code: 'ERROR', message: 'وصلنا الحد الشهري لأسئلة سند. يرجع يشتغل أول الشهر الجاي، أو المدير يرفع الحد من ضبط المساعد.' };
+  }
+  const res = await askAIInner(args);
+  if (res.ok) bump('aiRequests', 1);
+  return res;
+}
+
+async function askAIInner(args: { system: string; context: string; question: string; history?: ChatTurn[]; onDelta?: (full: string) => void }): Promise<AiResult> {
   const history = args.history ?? [];
 
   if (firebaseState !== false) {
@@ -159,7 +175,8 @@ export async function askAI(args: { system: string; context: string; question: s
       const onDelta = args.onDelta ? (full: string) => { started = true; args.onDelta!(full); } : undefined;
       const run = viaFirebase(args.system, args.context, args.question, history, onDelta);
       let answer = await withTimeout(run, 8_000);
-      if (answer === null && started) answer = await run;
+      // بدأ يكتب: نعطيه وقت يكمّل، بس مو للأبد (لو علّق البث ننتقل للطريق الثاني)
+      if (answer === null && started) answer = await withTimeout(run, 30_000);
       if (answer === null) throw new Error('TIMEOUT');
       return { ok: true, answer, via: 'firebase' };
     } catch (e) {

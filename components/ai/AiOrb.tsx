@@ -17,7 +17,8 @@ import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
 import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
-import { voiceSupported, createSpeaker, listenOnce, unlockSpeech } from '../../lib/voiceTalk';
+import { voiceSupported, createSpeaker, listenOnce } from '../../lib/voiceTalk';
+import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
@@ -34,6 +35,8 @@ const EXTRA_RULES = [
   '- اكتب بلهجة سعودية بسيطة وواضحة، وجمل قصيرة.',
   '- لا تستخدم جداول. استخدم نقاط قصيرة تبدأ بـ "- ".',
   '- اذكر اسم المستأجر أو العقار كما هو مكتوب في البيانات بالضبط.',
+  '- فرّق بين "الدفعات/الأقساط/الإيجارات" (فلوس مستحقة أو محصّلة) وبين "العقود" (تبدأ/تنتهي/تتجدد). لو سأل عن دفعات جاوب عن الدفعات، ولو سأل عن عقود جاوب عن العقود.',
+  '- "الدفعات النهائية" أو "آخر دفعات" = الدفعات المستحقة في الفترة اللي ذكرها. لو السؤال يحتمل معنيين، جاوب على الأقرب وقل في سطر إنك تقدر تجاوب عن الثاني.',
   '- اليوم: ' + new Date().toISOString().slice(0, 10),
 ].join('\n');
 
@@ -162,6 +165,10 @@ const ORB_CSS = `
 .dtg-voice-orb.is-paused .dtg-orb{animation: dtgBigGlow 3s ease-in-out infinite; filter: saturate(.6)}
 @keyframes dtgListen{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 @keyframes dtgSpeak{from{transform:scale(.97)}to{transform:scale(1.07)}}
+
+.dtg-wave{display:flex;align-items:center;gap:3px;height:20px}
+.dtg-wave i{display:block;width:3px;border-radius:2px;background:#fff}
+.dtg-wave i:nth-child(1){height:8px}.dtg-wave i:nth-child(2){height:16px}.dtg-wave i:nth-child(3){height:12px}.dtg-wave i:nth-child(4){height:6px}
 @keyframes dtgBigGlow{0%,100%{box-shadow:0 0 0 2px rgba(160,205,255,.35) inset,0 0 22px 6px rgba(64,140,255,.45),0 10px 40px rgba(20,60,160,.35)}
  50%{box-shadow:0 0 0 2px rgba(190,225,255,.55) inset,0 0 46px 16px rgba(80,155,255,.75),0 10px 40px rgba(20,60,160,.35)}}
 @keyframes dtgShine{0%,100%{opacity:.35;transform:scale(.96)}50%{opacity:1;transform:scale(1.02)}}
@@ -186,6 +193,12 @@ export function AiOrb() {
   const { open: drawerOpen } = useSidebar();
   const gap = useBottomGap();
   const [open, setOpen]   = useState(false);
+  // "جرّب" من نافذة الجديد يفتح سند
+  useEffect(() => {
+    const h = () => setOpen(true);
+    try { window.addEventListener('dtg-open-sanad', h); } catch {}
+    return () => { try { window.removeEventListener('dtg-open-sanad', h); } catch {} };
+  }, []);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   // الرد اللي ينكتب الحين (رقمه في المحادثة) — الردود القديمة تطلع كاملة
   const [typingIdx, setTypingIdx] = useState<number | null>(null);
@@ -216,6 +229,7 @@ export function AiOrb() {
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceState, setVoiceState] = useState<'listening' | 'thinking' | 'speaking' | 'paused'>('listening');
   const [voiceLive, setVoiceLive] = useState('');
+  const [voiceLag, setVoiceLag] = useState<number | null>(null); // كم ثانية لين بدأ يرد
   const voiceOnRef = useRef(false);
   const speakerRef = useRef<ReturnType<typeof createSpeaker> | null>(null);
   const listenStopRef = useRef<(() => void) | null>(null);
@@ -406,7 +420,7 @@ export function AiOrb() {
   // ── حلقة المحادثة الصوتية: يسمع ← يفكّر ← يتكلم ← يسمع ... لين تضغط إنهاء ──
   const endVoice = () => {
     voiceOnRef.current = false;
-    setVoiceOn(false);
+    setVoiceOn(false); setVoiceState('listening');
     listenStopRef.current?.(); listenStopRef.current = null;
     speakerRef.current?.stop(); speakerRef.current = null;
     try { window.speechSynthesis.cancel(); } catch {}
@@ -432,16 +446,27 @@ export function AiOrb() {
       listenStopRef.current = null;
       if (!voiceOnRef.current) return;
       if (!q) {
-        if (++empties >= 2) { setVoiceState('paused'); return; }
+        // يظل يسمع بدون ما تضغط شي — ولو ما تكلم أحد قرابة دقيقة يوقف عشان ما يظل المايك شغال
+        if (++empties >= 6) { setVoiceState('paused'); return; }
         continue;
       }
       empties = 0;
-      setVoiceState('thinking'); setVoiceLive(q);
-      const sp = createSpeaker(); speakerRef.current = sp;
+      setVoiceState('thinking'); setVoiceLive(q); setVoiceLag(null);
+      const t0 = Date.now();
+      const sp = createSpeaker(synthesize, playAudio); speakerRef.current = sp;
       let first = true;
-      const ans = await ask(q, { onSpeech: full => { if (first) { first = false; setVoiceState('speaking'); } sp.feed(full); } });
+      const markFirst = () => { if (first) { first = false; setVoiceLag((Date.now() - t0) / 1000); setVoiceState('speaking'); } };
+      const ans = await ask(q, { onSpeech: full => { markFirst(); sp.feed(full); } });
       if (!voiceOnRef.current) return;
-      if (!ans) { sp.stop(); setVoiceState('paused'); return; }
+      if (!ans) {
+        // ما نوقف المحادثة: نقول إنه صار خلل ونرجع نسمع
+        sp.stop();
+        const sp2 = createSpeaker(synthesize, playAudio); speakerRef.current = sp2;
+        setVoiceState('speaking'); sp2.finish('ما قدرت أجاوب الحين، عيد سؤالك.');
+        await sp2.done();
+        continue;
+      }
+      markFirst();
       setVoiceState('speaking');
       sp.finish(ans);
       await sp.done();
@@ -452,8 +477,14 @@ export function AiOrb() {
   const startVoice = async () => {
     if (voiceOnRef.current) return;
     setShowHistory(false); setError(null);
-    voiceOnRef.current = true; setVoiceOn(true); setVoiceState('speaking');
-    await unlockSpeech(firstName ? `هلا ${firstName}، تفضّل` : 'هلا، تفضّل');
+    voiceOnRef.current = true; setVoiceOn(true); setVoiceState('speaking'); setVoiceLag(null); setVoiceLive('');
+    // الآيفون يسمح بالصوت بس من ضغطة — نفتح الصوتين (جوجل والجوال) هنا مباشرة
+    unlockAudio();
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } catch {}
+    const g = createSpeaker(synthesize, playAudio); speakerRef.current = g;
+    g.finish(firstName ? `هلا ${firstName}، تفضّل` : 'هلا، تفضّل');
+    await g.done();
+    speakerRef.current = null;
     if (voiceOnRef.current) runVoice();
   };
 
@@ -597,11 +628,6 @@ export function AiOrb() {
               <Text style={[s.title, { color: colors.text }]}>{ASSISTANT_NAME}</Text>
               <Text style={[s.sub, { color: colors.textSecondary }]}>المساعد الرقمي</Text>
             </View>
-            {!notEnabled && canVoice && (
-              <TouchableOpacity onPress={startVoice} style={s.iconBtn} accessibilityLabel="محادثة صوتية مع سند">
-                <Ionicons name="headset-outline" size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            )}
             {!notEnabled && (
               <TouchableOpacity onPress={showHistory ? () => setShowHistory(false) : openHistory} style={s.iconBtn} accessibilityLabel={showHistory ? 'رجوع للمحادثة' : 'المحادثات السابقة'}>
                 <Ionicons name={showHistory ? 'chatbubble-ellipses-outline' : 'time-outline'} size={22} color={colors.textSecondary} />
@@ -715,7 +741,10 @@ export function AiOrb() {
           }, React.createElement('div', { className: 'dtg-orb' }))}
 
           {voiceOn && (
-            <View style={[s.voiceWrap, { backgroundColor: panelBg }]}>
+            <View style={[s.voiceWrap, { backgroundColor: panelBg, paddingTop: desktop ? 16 : Math.max(16, insets.top), paddingBottom: desktop ? 24 : Math.max(24, insets.bottom + 12) }]}>
+              <TouchableOpacity onPress={endVoice} style={s.voiceTopClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="إنهاء المحادثة الصوتية">
+                <Text style={[s.voiceTopCloseText, { color: colors.textSecondary }]}>إنهاء</Text>
+              </TouchableOpacity>
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingHorizontal: 24 }}>
                 <TouchableOpacity onPress={interruptVoice} activeOpacity={0.9} accessibilityLabel={voiceState === 'speaking' ? 'قاطع سند' : voiceState === 'paused' ? 'تكلّم' : 'سند يسمعك'}>
                   {Platform.OS === 'web'
@@ -727,8 +756,9 @@ export function AiOrb() {
                   {voiceState === 'listening' ? 'أسمعك…' : voiceState === 'thinking' ? 'لحظة…' : voiceState === 'speaking' ? 'سند يتكلم — اضغط الكرة لتقاطعه' : 'اضغط الكرة وتكلّم'}
                 </Text>
                 {!!voiceLive && <Text style={[s.voiceLive, { color: colors.textSecondary }]} numberOfLines={4}>{voiceLive}</Text>}
+                {voiceLag !== null && <Text style={[s.voiceLag, { color: colors.textMuted }]}>بدأ يرد بعد {voiceLag.toFixed(1)} ثانية</Text>}
               </View>
-              <TouchableOpacity onPress={endVoice} style={[s.voiceEnd, { backgroundColor: colors.danger }]} accessibilityLabel="إنهاء المحادثة الصوتية">
+              <TouchableOpacity onPress={endVoice} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} style={[s.voiceEnd, { backgroundColor: colors.danger }]} accessibilityLabel="إنهاء المحادثة الصوتية">
                 <Ionicons name="close" size={30} color="#fff" />
               </TouchableOpacity>
             </View>
@@ -766,7 +796,19 @@ export function AiOrb() {
                 multiline={false}
               />
               )}
-              {canRecord && !draft.trim() && rec !== 'transcribing' ? (
+              {canVoice && !draft.trim() && rec === 'idle' ? (
+                // مثل ChatGPT: مايك للإملاء، وجنبه زر المحادثة الصوتية
+                <>
+                  <TouchableOpacity onPress={startRec} disabled={busy} style={s.micPlain} accessibilityLabel="اكتب بالصوت">
+                    <Ionicons name="mic-outline" size={25} color={busy ? colors.textMuted : colors.textSecondary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={startVoice} disabled={busy} style={[s.send, { backgroundColor: busy ? '#C3C9F7' : '#111827' }]} accessibilityLabel="محادثة صوتية مع سند">
+                    {Platform.OS === 'web'
+                      ? React.createElement('span', { className: 'dtg-wave', 'aria-hidden': true }, React.createElement('i'), React.createElement('i'), React.createElement('i'), React.createElement('i'))
+                      : <Ionicons name="pulse" size={22} color="#fff" />}
+                  </TouchableOpacity>
+                </>
+              ) : canRecord && !draft.trim() && rec !== 'transcribing' ? (
                 <TouchableOpacity
                   onPress={rec === 'recording' ? () => stopRec(false) : startRec}
                   disabled={busy}
@@ -824,9 +866,13 @@ const s = StyleSheet.create({
   recInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, minHeight: 44 },
   recText: { flex: 1, fontSize: 16, textAlign: 'right' },
   recCancel: { fontSize: 14, fontWeight: '600' },
-  voiceWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 20, alignItems: 'center', paddingBottom: 28 },
+  voiceWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, alignItems: 'center' },
   voiceState: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
   voiceLive: { fontSize: 16, textAlign: 'center', lineHeight: 26 },
+  micPlain: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  voiceTopClose: { position: 'absolute', top: 14, left: 16, zIndex: 2, paddingVertical: 8, paddingHorizontal: 12 },
+  voiceTopCloseText: { fontSize: 16, fontWeight: '700' },
+  voiceLag: { fontSize: 12, textAlign: 'center' },
   voiceEnd: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: 4, marginTop: 8 },
   actBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 10 },

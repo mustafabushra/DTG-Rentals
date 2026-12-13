@@ -28,67 +28,119 @@ function pickVoice(): SpeechSynthesisVoice | null {
   } catch { return null; }
 }
 
-/** يقول النص قطعة قطعة وهو يوصل. feed(النص_الكامل_لين_الحين) ثم finish(النص_النهائي) ثم await done() */
-export function createSpeaker() {
+/** ينطق جملة بصوت الجوال ويرجع لما يخلص (مع مهلة احتياط لأن الآيفون أحياناً ما يبلّغ) */
+function deviceSay(txt: string, onStop: (fn: () => void) => void): Promise<void> {
+  return new Promise(resolve => {
+    let ended = false;
+    const end = () => { if (ended) return; ended = true; resolve(); };
+    try {
+      const u = new SpeechSynthesisUtterance(txt);
+      u.lang = 'ar-SA';
+      const v = pickVoice(); if (v) u.voice = v;
+      u.rate = 1.05;
+      u.onend = end; u.onerror = end;
+      onStop(() => { try { window.speechSynthesis.cancel(); } catch {} end(); });
+      window.speechSynthesis.speak(u);
+      setTimeout(end, 4000 + txt.length * 110);
+    } catch { end(); }
+  });
+}
+
+/**
+ * يقول الرد قطعة قطعة وهو يوصل: feed(النص لين الحين) ثم finish(النص النهائي) ثم await done().
+ * الصوت: جوجل الطبيعي لو مفعّل وضمن الحد الشهري، وإلا صوت الجوال. القطعة الجاية تتجهّز وهو يتكلم.
+ */
+export function createSpeaker(synth?: (t: string) => Promise<string | null>, play?: (b64: string, onStop: (fn: () => void) => void) => Promise<void>) {
   let spokenTo = 0;
-  let pending = 0;
   let final = false;
   let stopped = false;
+  let useDevice = !synth;
+  const queue: { txt: string; audio: Promise<string | null> | null }[] = [];
+  let running = false;
+  let stopCurrent: (() => void) | null = null;
   let resolveDone: () => void = () => {};
   const donePromise = new Promise<void>(r => { resolveDone = r; });
-  const check = () => { if ((final && pending === 0) || stopped) resolveDone(); };
-  const say = (chunk: string) => {
+
+  const pump = async () => {
+    if (running) return;
+    running = true;
+    while (queue.length && !stopped) {
+      const item = queue.shift()!;
+      let b64: string | null = null;
+      if (item.audio) b64 = await item.audio;
+      if (stopped) break;
+      if (b64 && play) await play(b64, fn => { stopCurrent = fn; });
+      else { useDevice = true; await deviceSay(item.txt, fn => { stopCurrent = fn; }); }
+      stopCurrent = null;
+    }
+    running = false;
+    if (stopped || (final && !queue.length)) resolveDone();
+  };
+  const enqueue = (chunk: string) => {
     const txt = speakable(chunk);
     if (!txt || stopped) return;
-    const u = new SpeechSynthesisUtterance(txt);
-    u.lang = 'ar-SA';
-    const v = pickVoice(); if (v) u.voice = v;
-    u.rate = 1.05;
-    pending++;
-    const end = () => { pending = Math.max(0, pending - 1); check(); };
-    u.onend = end; u.onerror = end;
-    window.speechSynthesis.speak(u);
+    queue.push({ txt, audio: !useDevice && synth ? synth(txt) : null });
+    pump();
   };
   return {
     feed(full: string) {
       if (stopped) return;
-      // نقول لين آخر نهاية جملة وصلت
       const rest = full.slice(spokenTo);
       const m = rest.match(/^[\s\S]*[.!؟?\n،:](?=\s|$)/);
-      if (m && m[0].trim().length >= 12) { say(m[0]); spokenTo += m[0].length; }
+      if (m && m[0].trim().length >= 12) { enqueue(m[0]); spokenTo += m[0].length; }
     },
     finish(full: string) {
       if (stopped) return;
-      say(full.slice(spokenTo)); spokenTo = full.length;
-      final = true; check();
+      enqueue(full.slice(spokenTo)); spokenTo = full.length;
+      final = true;
+      if (!running && !queue.length) resolveDone();
     },
-    stop() { stopped = true; try { window.speechSynthesis.cancel(); } catch {} resolveDone(); },
+    stop() { stopped = true; queue.length = 0; stopCurrent?.(); try { window.speechSynthesis.cancel(); } catch {} resolveDone(); },
     done: () => donePromise,
   };
 }
 
-/** يسمع جملة وحدة (يوقف لحاله لما تسكت). يرجع النص، و onLive يعطيك الكلام وهو ينقال */
+/**
+ * يسمع جملة وحدة. ما نعتمد على المتصفح يحدد نهاية الكلام (الآيفون أحياناً يعلّق):
+ * - لو سكت 1.2 ثانية بعد ما تكلم ⇒ نوقف ونرسل.
+ * - لو ما تكلم أبداً خلال 9 ثواني ⇒ نرجع فاضي (والحلقة تعيد تسمع).
+ * - لو المتصفح ما بلّغ بالنهاية خلال ثانية ونص من الإيقاف ⇒ ننهي بأنفسنا.
+ */
 export function listenOnce(onLive: (t: string) => void): { promise: Promise<string>; stop: () => void } {
   const w = window as any;
   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
   const sr = new SR();
-  sr.lang = 'ar-SA'; sr.interimResults = true; sr.continuous = false; sr.maxAlternatives = 1;
+  sr.lang = 'ar-SA'; sr.interimResults = true; sr.continuous = true; sr.maxAlternatives = 1;
   let text = '';
   let aborted = false;
+  let settled = false;
+  let silence: any = null, maxT: any = null, endT: any = null;
+  let finish: (t: string) => void = () => {};
+  const clearAll = () => { clearTimeout(silence); clearTimeout(maxT); clearTimeout(endT); };
+  const requestStop = () => {
+    try { sr.stop(); } catch {}
+    clearTimeout(endT);
+    endT = setTimeout(() => finish(aborted ? '' : text), 1500);
+  };
   const promise = new Promise<string>((resolve, reject) => {
+    finish = (t: string) => { if (settled) return; settled = true; clearAll(); resolve(t); };
     sr.onresult = (e: any) => {
       let t = '';
       for (let i = 0; i < e.results.length; i++) t += e.results[i][0]?.transcript ?? '';
       text = t.trim(); onLive(text);
+      clearTimeout(maxT);
+      clearTimeout(silence);
+      silence = setTimeout(requestStop, 1200);
     };
     sr.onerror = (e: any) => {
       const code = String(e?.error ?? '');
-      if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(code)) reject(new Error(code));
+      if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(code)) { settled = true; clearAll(); reject(new Error(code)); }
     };
-    sr.onend = () => resolve(aborted ? '' : text);
-    try { sr.start(); } catch (e) { reject(e); }
+    sr.onend = () => finish(aborted ? '' : text);
+    try { sr.start(); } catch (e) { settled = true; reject(e); return; }
+    maxT = setTimeout(requestStop, 9000);
   });
-  return { promise, stop: () => { aborted = true; try { sr.abort(); } catch {} } };
+  return { promise, stop: () => { aborted = true; try { sr.abort(); } catch {} finish(''); } };
 }
 
 /** iOS يحتاج أول نطق يكون من ضغطة المستخدم — نفتح الصوت بجملة قصيرة */
