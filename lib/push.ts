@@ -73,3 +73,13 @@ export async function disablePush(): Promise<void> {
   } catch {}
   try { localStorage.removeItem('dtg-push-on'); } catch {}
 }
+
+/** إشعار تجريبي من الجهاز نفسه (بدون سيرفر) — يتأكد إن الجوال يعرض إشعارات التطبيق */
+export async function localTest(): Promise<string | null> {
+  try {
+    if (Notification.permission !== 'granted') return 'الإشعارات مو مسموحة للتطبيق.';
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('DTG Rentals', { body: 'إشعار تجريبي من جوالك ✅', tag: 'dtg-local-' + Date.now(), icon: '/icon-192.png' } as any);
+    return null;
+  } catch (e: any) { return 'ما قدرت أعرض الإشعار: ' + String(e?.message ?? e).slice(0, 80); }
+}

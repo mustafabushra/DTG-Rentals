@@ -1,5 +1,5 @@
 import { roleLabel } from '../utils/roleUtils';
-import { enablePush, disablePush, pushState } from '../lib/push';
+import { enablePush, disablePush, pushState, localTest } from '../lib/push';
 import { displayLogin } from '../lib/invites';
 import { Toggle } from '../components/ui/Toggle';
 import React, { useState, useEffect } from 'react';
@@ -278,6 +278,10 @@ export default function SettingsScreen() {
                 else setPushOn(true);
               } else { await disablePush(); setPushOn(false); }
             }} />
+          {pushOn && (
+            <Item icon="paper-plane-outline" label="جرّب إشعار الحين" sub="يطلع لك إشعار على طول عشان تتأكد"
+              onPress={async () => { const err = await localTest(); if (err && typeof window !== 'undefined') window.alert(err); }} />
+          )}
           <Item icon="document-text-outline" label="العقود" sub="قرب انتهاء العقود والعقود المنتهية"
             isSwitch switchVal={notificationPrefs.contracts} onSwitch={v => setNotificationPref('contracts', v)} />
           <Item icon="cash-outline" label="الدفعات" sub="المتأخرة والمستحقة خلال أسبوع"
