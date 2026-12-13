@@ -193,7 +193,7 @@ async function askAIInner(args: { system: string; context: string; question: str
       let abandoned = false; // بعد ما نتركه ونجرّب غيره، أي كلام يوصل منه متأخر ما يختلط بالرد الجديد
       const onDelta2 = onDelta ? (full: string) => { if (abandoned) return; if (!firstAt) firstAt = Date.now() - tf; onDelta(full); } : undefined;
       const run = viaFirebase(args.system, args.context, args.question, history, onDelta2);
-      run.catch(e => tr(`fb-err ${Date.now() - tf}ms ${String((e as any)?.message ?? e).slice(0, 80)}`));
+      run.catch(e => tr(`fb-err ${Date.now() - tf}ms ${String((e as any)?.message ?? e).replace(/https:\/\/\S+?\/models\//, '…/models/').slice(0, 300)}`));
       let answer = await withTimeout(run, 5_000);
       tr(`fb ${Date.now() - tf}ms first=${firstAt} ${answer === null ? (started ? 'slow' : 'timeout') : 'ok'} model=${firebaseState && typeof firebaseState === 'object' ? firebaseState.model : '?'} ctx=${args.context.length}`);
       // بدأ يكتب: نعطيه وقت يكمّل، بس مو للأبد (لو علّق البث ننتقل للطريق الثاني)
@@ -243,10 +243,13 @@ async function askAIInner(args: { system: string; context: string; question: str
       return { ok: false, code: 'ERROR', message: lastMsg };
     }
     for (const model of models) {
+      // مهلة 12 ثانية لكل نموذج (كانت 25): لو علّق ننتقل للي بعده بسرعة، وتكفي لرد كامل بدون بث
+      const tk = Date.now();
       const res = await withTimeout(
         askAssistant({ config: { ...keyConfig, model }, system: args.system, context: args.context, question: args.question, history }),
-        25_000,
+        12_000,
       );
+      tr(`key ${model} ${Date.now() - tk}ms ${!res ? 'timeout' : res.ok ? 'ok' : `fail ${res.code}`}`);
       if (!res) { lastMsg = 'المساعد تأخر في الرد. جرّب مرة ثانية.'; continue; }
       if (res.ok) { rememberModel(model); return { ok: true, answer: res.answer, via: 'key' }; }
       // خطأ في المفتاح أو الصلاحية: ما ينفع نجرّب نموذج ثاني
