@@ -17,7 +17,7 @@ import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
 import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
-import { voiceSupported, createSpeaker, listenOnce } from '../../lib/voiceTalk';
+import { voiceSupported, createSpeaker, listenOnce, sayQuick } from '../../lib/voiceTalk';
 import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
@@ -453,10 +453,15 @@ export function AiOrb() {
       empties = 0;
       setVoiceState('thinking'); setVoiceLive(q); setVoiceLag(null);
       const t0 = Date.now();
-      const sp = createSpeaker(synthesize, playAudio); speakerRef.current = sp;
+      // يصبّرك مثل ChatGPT: يقول كلمة انتظار على طول، ولو طوّل يقول ثانية
+      const FILLERS = ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
+      let fillerP: Promise<void> = sayQuick(FILLERS[Math.floor(Math.random() * FILLERS.length)]);
+      const sp = createSpeaker(synthesize, playAudio, () => fillerP); speakerRef.current = sp;
       let first = true;
+      const slowT = setTimeout(() => { if (first && voiceOnRef.current) fillerP = fillerP.then(() => sayQuick('ثواني وأجاوبك')); }, 7000);
       const markFirst = () => { if (first) { first = false; setVoiceLag((Date.now() - t0) / 1000); setVoiceState('speaking'); } };
       const ans = await ask(q, { onSpeech: full => { markFirst(); sp.feed(full); } });
+      clearTimeout(slowT);
       if (!voiceOnRef.current) return;
       if (!ans) {
         // ما نوقف المحادثة: نقول إنه صار خلل ونرجع نسمع

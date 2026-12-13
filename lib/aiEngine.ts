@@ -44,7 +44,9 @@ let firebaseState: null | false | { model: string } = (() => {
 })();
 let keyConfig: AssistantConfig | null | undefined;
 /** آخر نموذج نجح بالمفتاح — يُجرَّب أول */
-let KEY_MODEL: string | undefined;
+// النموذج اللي ردّ بسرعة آخر مرة — نبدأ فيه المرة الجاية (محفوظ على الجهاز)
+let KEY_MODEL: string | undefined = (() => { try { return localStorage.getItem('dtg-ai-key-model') || undefined; } catch { return undefined; } })();
+const rememberModel = (m: string) => { KEY_MODEL = m; try { localStorage.setItem('dtg-ai-key-model', m); } catch {} };
 /** مجرَّبة ديسمبر 2026: 3.5-flash يرد بسرعة، و3.8 وflash-latest يعلّقون وقت الزحمة */
 const KEY_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
 
@@ -115,7 +117,7 @@ const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
  * يطلب الرد بالبث (SSE): النص يوصل قطعة قطعة ونعرضه وهو يكتب، بدل ما ننتظر الرد كامل.
  * يرجع null لو ما وصل أول حرف خلال firstMs (النموذج مزحوم) عشان نجرّب غيره.
  */
-async function streamKey(key: string, model: string, body: string, onDelta: (full: string) => void, firstMs = 12_000):
+async function streamKey(key: string, model: string, body: string, onDelta: (full: string) => void, firstMs = 7_000):
   Promise<{ ok: true; text: string } | { ok: false; status?: number; timeout?: boolean }> {
   const ctrl = new AbortController();
   let gotFirst = false;
@@ -183,19 +185,20 @@ async function askAIInner(args: { system: string; context: string; question: str
 
   if (firebaseState !== false) {
     try {
-      // مهلة لأول حرف (مو للرد كامل): لو النموذج ما بدأ خلال 8 ثواني ننتقل للطريق الثاني
+      // مهلة لأول حرف (مو للرد كامل): لو النموذج ما بدأ خلال 5 ثواني ننتقل للطريق الثاني
       let started = false;
       const onDelta = args.onDelta ? (full: string) => { started = true; args.onDelta!(full); } : undefined;
       const tf = Date.now();
       let firstAt = 0;
-      const onDelta2 = onDelta ? (full: string) => { if (!firstAt) firstAt = Date.now() - tf; onDelta(full); } : undefined;
+      let abandoned = false; // بعد ما نتركه ونجرّب غيره، أي كلام يوصل منه متأخر ما يختلط بالرد الجديد
+      const onDelta2 = onDelta ? (full: string) => { if (abandoned) return; if (!firstAt) firstAt = Date.now() - tf; onDelta(full); } : undefined;
       const run = viaFirebase(args.system, args.context, args.question, history, onDelta2);
       run.catch(e => tr(`fb-err ${Date.now() - tf}ms ${String((e as any)?.message ?? e).slice(0, 80)}`));
-      let answer = await withTimeout(run, 8_000);
+      let answer = await withTimeout(run, 5_000);
       tr(`fb ${Date.now() - tf}ms first=${firstAt} ${answer === null ? (started ? 'slow' : 'timeout') : 'ok'} model=${firebaseState && typeof firebaseState === 'object' ? firebaseState.model : '?'} ctx=${args.context.length}`);
       // بدأ يكتب: نعطيه وقت يكمّل، بس مو للأبد (لو علّق البث ننتقل للطريق الثاني)
       if (answer === null && started) answer = await withTimeout(run, 30_000);
-      if (answer === null) throw new Error('TIMEOUT');
+      if (answer === null) { abandoned = true; throw new Error('TIMEOUT'); }
       return { ok: true, answer, via: 'firebase' };
     } catch (e) {
       if (isNotEnabled(e) || String((e as any)?.message) === 'TIMEOUT') {
@@ -234,7 +237,7 @@ async function askAIInner(args: { system: string; context: string; question: str
         let r = await streamKey(keyConfig.apiKey, model, bodyFor(model), args.onDelta);
         tr(`key ${model} ${Date.now() - tk}ms ${r.ok ? 'ok' : `fail status=${(r as any).status ?? '-'} timeout=${(r as any).timeout ?? '-'}`}`);
         if (!r.ok && r.status === 400 && THINK_OFF_OK) { THINK_OFF_OK = false; r = await streamKey(keyConfig.apiKey, model, body, args.onDelta); }
-        if (r.ok) { KEY_MODEL = model; return { ok: true, answer: r.text, via: 'key' }; }
+        if (r.ok) { rememberModel(model); return { ok: true, answer: r.text, via: 'key' }; }
         if (r.status && [400, 401, 403].includes(r.status)) return { ok: false, code: 'ERROR', message: 'مفتاح المساعد فيه مشكلة. راجع "ضبط المساعد".' };
       }
       return { ok: false, code: 'ERROR', message: lastMsg };
@@ -245,7 +248,7 @@ async function askAIInner(args: { system: string; context: string; question: str
         25_000,
       );
       if (!res) { lastMsg = 'المساعد تأخر في الرد. جرّب مرة ثانية.'; continue; }
-      if (res.ok) { KEY_MODEL = model; return { ok: true, answer: res.answer, via: 'key' }; }
+      if (res.ok) { rememberModel(model); return { ok: true, answer: res.answer, via: 'key' }; }
       // خطأ في المفتاح أو الصلاحية: ما ينفع نجرّب نموذج ثاني
       if (/HTTP_(400|401|403)|NO_KEY/.test(res.code)) return { ok: false, code: 'ERROR', message: res.message };
       lastMsg = res.code === 'NETWORK' ? 'المساعد مزحوم الحين. جرّب بعد دقيقة.' : res.message;

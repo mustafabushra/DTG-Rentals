@@ -28,6 +28,11 @@ function pickVoice(): SpeechSynthesisVoice | null {
   } catch { return null; }
 }
 
+/** كلمة انتظار قصيرة بصوت الجوال (فورية، بدون نت) — مثل "لحظة، خلني أشوف" */
+export function sayQuick(txt: string): Promise<void> {
+  return deviceSay(txt, () => {});
+}
+
 /** ينطق جملة بصوت الجوال ويرجع لما يخلص (مع مهلة احتياط لأن الآيفون أحياناً ما يبلّغ) */
 function deviceSay(txt: string, onStop: (fn: () => void) => void): Promise<void> {
   return new Promise(resolve => {
@@ -50,7 +55,7 @@ function deviceSay(txt: string, onStop: (fn: () => void) => void): Promise<void>
  * يقول الرد قطعة قطعة وهو يوصل: feed(النص لين الحين) ثم finish(النص النهائي) ثم await done().
  * الصوت: جوجل الطبيعي لو مفعّل وضمن الحد الشهري، وإلا صوت الجوال. القطعة الجاية تتجهّز وهو يتكلم.
  */
-export function createSpeaker(synth?: (t: string) => Promise<string | null>, play?: (b64: string, onStop: (fn: () => void) => void) => Promise<void>) {
+export function createSpeaker(synth?: (t: string) => Promise<string | null>, play?: (b64: string, onStop: (fn: () => void) => void) => Promise<void>, waitFirst?: () => Promise<void>) {
   let spokenTo = 0;
   let final = false;
   let stopped = false;
@@ -64,6 +69,8 @@ export function createSpeaker(synth?: (t: string) => Promise<string | null>, pla
   const pump = async () => {
     if (running) return;
     running = true;
+    // ما يتكلم فوق كلمة الانتظار
+    if (waitFirst) { try { await waitFirst(); } catch {} }
     while (queue.length && !stopped) {
       const item = queue.shift()!;
       let b64: string | null = null;
