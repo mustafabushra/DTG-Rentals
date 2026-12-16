@@ -20,18 +20,22 @@ export type AiResult =
   | { ok: false; code: 'NOT_ENABLED' | 'ERROR'; message: string };
 
 /** نماذج تُجرَّب بالترتيب في Firebase AI Logic. الأول اسم مستعار لأحدث flash فلا يتعفّن. */
-const FIREBASE_MODELS = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash'];
+const FIREBASE_MODELS = ['gemini-3.5-flash', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite'];
 
 /**
  * السرعة: "التفكير" في نماذج flash يأخر أول حرف ثواني. نطفيه (أو نخليه أقل شي)،
  * ولو نموذج رفض الإعداد نرجع بدونه ونتذكّر.
  */
 let THINK_OFF_OK = true;
+// قياس فعلي (16 ديسمبر): 3.5-flash و 3.5-flash-lite يقبلون MINIMAL (أول حرف ~1 ث بدل ~2.5 ث).
+// النماذج "latest" و 3.8 ترفضه بـ400 — فنرسله بس للي نعرف إنه يقبله، ونتذكّر اللي يرفض.
+const NO_THINK = new Set<string>();
 function thinkingFor(model: string, rest = false): Record<string, unknown> | undefined {
-  if (!THINK_OFF_OK) return undefined;
-  if (/2\.5|2\.0|1\.5/.test(model)) return { thinkingBudget: 0 };
+  if (!THINK_OFF_OK || NO_THINK.has(model) || !/3\.5/.test(model)) return undefined;
   return { thinkingLevel: rest ? 'minimal' : 'MINIMAL' };
 }
+// نماذج تعلّق بدون رد على هذا المفتاح (قياس 16 ديسمبر) — ما نجرّبها أبداً
+const HANGING = new Set(['gemini-3.8-flash', 'gemini-flash-latest']);
 function isBadRequest(e: unknown): boolean {
   return /400|INVALID_ARGUMENT|thinking/i.test(String((e as any)?.message ?? e));
 }
@@ -48,9 +52,9 @@ let keyConfig: AssistantConfig | null | undefined;
 let KEY_MODEL: string | undefined = (() => { try { return localStorage.getItem('dtg-ai-key-model') || undefined; } catch { return undefined; } })();
 // lite أحياناً يعلّق — ما نحفظه كأول اختيار
 const rememberModel = (m: string) => { if (/lite/.test(m)) return; KEY_MODEL = m; try { localStorage.setItem('dtg-ai-key-model', m); } catch {} };
-if (KEY_MODEL && /lite/.test(KEY_MODEL)) KEY_MODEL = undefined;
+if (KEY_MODEL && (/lite/.test(KEY_MODEL) || /3\.8|flash-latest/.test(KEY_MODEL))) KEY_MODEL = undefined;
 /** مجرَّبة ديسمبر 2026: 3.5-flash يرد بسرعة، و3.8 وflash-latest يعلّقون وقت الزحمة */
-const KEY_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
+const KEY_FALLBACKS = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite'];
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p, new Promise<null>(r => setTimeout(() => r(null), ms))]);
@@ -104,7 +108,7 @@ async function viaFirebase(system: string, context: string, question: string, hi
         return text;
       } catch (e) {
         last = e;
-        if (tryThink === 0 && THINK_OFF_OK && isBadRequest(e) && !isNotEnabled(e)) { THINK_OFF_OK = false; continue; }
+        if (tryThink === 0 && thinkingFor(model) && isBadRequest(e) && !isNotEnabled(e)) { NO_THINK.add(model); continue; }
         if (!isModelMissing(e)) throw e;
         break;
       }
@@ -216,7 +220,7 @@ async function askAIInner(args: { system: string; context: string; question: str
   }
   if (keyConfig?.apiKey && keyConfig.enabled !== false) {
     // النموذج المحفوظ ممكن يكون مزحوم (503) — نجرّب بدائل بالترتيب بدل ما نوقف
-    const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', keyConfig.model, ...KEY_FALLBACKS].filter(Boolean) as string[])];
+    const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', ...KEY_FALLBACKS, keyConfig.model].filter(Boolean) as string[])].filter(m => !HANGING.has(m));
     let lastMsg = 'المساعد مزحوم الحين. جرّب بعد دقيقة.';
     if (args.onDelta) {
       const body = JSON.stringify({
@@ -249,8 +253,8 @@ async function askAIInner(args: { system: string; context: string; question: str
           const tk = Date.now();
           const run = async () => {
             let r = await streamKey(apiKey, model, bodyFor(model), full => { if (winner === -1) winner = i; if (winner === i) onDeltaUser(full); });
-            if (!r.ok && r.status === 400 && THINK_OFF_OK && winner !== i) {
-              THINK_OFF_OK = false;
+            if (!r.ok && r.status === 400 && thinkingFor(model, true) && winner !== i) {
+              NO_THINK.add(model);
               r = await streamKey(apiKey, model, body, full => { if (winner === -1) winner = i; if (winner === i) onDeltaUser(full); });
             }
             return r;
@@ -326,7 +330,7 @@ export async function transcribeAudio(base64: string, mimeType: string): Promise
     try { keyConfig = await loadAssistantConfig(getActiveOrgId()); } catch { keyConfig = null; }
   }
   if (keyConfig?.apiKey && keyConfig.enabled !== false) {
-    const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', ...KEY_FALLBACKS].filter(Boolean) as string[])];
+    const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', ...KEY_FALLBACKS].filter(Boolean) as string[])].filter(m => !HANGING.has(m));
     const body = JSON.stringify({
       contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data: base64 } }, { text: TRANSCRIBE_PROMPT }] }],
       generationConfig: { temperature: 0, maxOutputTokens: 512 },
@@ -339,7 +343,7 @@ export async function transcribeAudio(base64: string, mimeType: string): Promise
           method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': String(keyConfig!.apiKey) }, body: b,
         }), 20_000);
         let r = await call(mBody);
-        if (r && r.status === 400 && tc) { THINK_OFF_OK = false; r = await call(body); }
+        if (r && r.status === 400 && tc) { NO_THINK.add(model); r = await call(body); }
         if (!r) continue;
         if (!r.ok) { if ([400, 401, 403].includes(r.status)) break; continue; }
         const j = await r.json();

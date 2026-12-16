@@ -229,6 +229,7 @@ export function AiOrb() {
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceState, setVoiceState] = useState<'listening' | 'thinking' | 'speaking' | 'paused'>('listening');
   const [voiceLive, setVoiceLive] = useState('');
+  const [voiceAnswer, setVoiceAnswer] = useState(''); // الرد مكتوب في شاشة المحادثة الصوتية (لو الصوت مكتوم يشوفه)
   const [speaking, setSpeaking] = useState(false); // سند يقرأ الرد بصوت (بعد سؤال بالمايك)
   const [voiceLag, setVoiceLag] = useState<number | null>(null); // كم ثانية لين بدأ يرد
   // لغة السماع في المحادثة الصوتية (الآيفون يسمع لغة وحدة بكل مرة)
@@ -433,7 +434,7 @@ export function AiOrb() {
         continue;
       }
       empties = 0;
-      setVoiceState('thinking'); setVoiceLive(q); setVoiceLag(null);
+      setVoiceState('thinking'); setVoiceLive(q); setVoiceLag(null); setVoiceAnswer('');
       const t0 = Date.now();
       // يصبّرك مثل ChatGPT: يقول كلمة انتظار على طول، ولو طوّل يقول ثانية
       const FILLERS = voiceLangRef.current === 'en' ? ['One moment, let me check.', 'Just a second.'] : ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
@@ -442,8 +443,9 @@ export function AiOrb() {
       let first = true;
       const slowT = setTimeout(() => { if (first && voiceOnRef.current) fillerP = fillerP.then(() => sayQuick(voiceLangRef.current === 'en' ? 'Almost there.' : 'ثواني وأجاوبك')); }, 7000);
       const markFirst = () => { if (first) { first = false; setVoiceLag((Date.now() - t0) / 1000); setVoiceState('speaking'); } };
-      const ans = await ask(q, { onSpeech: full => { markFirst(); sp.feed(full); } });
+      const ans = await ask(q, { onSpeech: full => { markFirst(); setVoiceAnswer(full); sp.feed(full); } });
       clearTimeout(slowT);
+      if (ans) setVoiceAnswer(ans);
       if (!voiceOnRef.current) return;
       if (!ans) {
         // ما نوقف المحادثة: نقول إنه صار خلل ونرجع نسمع
@@ -768,7 +770,13 @@ export function AiOrb() {
                   {voiceState === 'listening' ? 'أسمعك…' : voiceState === 'thinking' ? 'لحظة…' : voiceState === 'speaking' ? 'سند يتكلم — اضغط الكرة لتقاطعه' : 'اضغط الكرة وتكلّم'}
                 </Text>
                 {!!voiceLive && <Text style={[s.voiceLive, { color: colors.textSecondary }]} numberOfLines={4}>{voiceLive}</Text>}
+                {!!voiceAnswer && (
+                  <ScrollView style={{ maxHeight: 150, alignSelf: 'stretch' }}>
+                    <Text style={[s.voiceAnswer, { color: colors.text }]}>{voiceAnswer.replace(/\*\*/g, '')}</Text>
+                  </ScrollView>
+                )}
                 {voiceLag !== null && <Text style={[s.voiceLag, { color: colors.textMuted }]}>بدأ يرد بعد {voiceLag.toFixed(1)} ثانية</Text>}
+                <Text style={[s.voiceLag, { color: colors.textMuted }]}>ما تسمع صوت؟ ارفع صوت الجوال وشيّك إن زر الصامت مو شغّال</Text>
               </View>
               <TouchableOpacity onPress={endVoice} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} style={[s.voiceEnd, { backgroundColor: colors.danger }]} accessibilityLabel="إنهاء المحادثة الصوتية">
                 <Ionicons name="close" size={30} color="#fff" />
@@ -885,6 +893,7 @@ const s = StyleSheet.create({
   voiceTopClose: { position: 'absolute', top: 14, left: 16, zIndex: 2, paddingVertical: 8, paddingHorizontal: 12 },
   voiceTopCloseText: { fontSize: 16, fontWeight: '700' },
   voiceLag: { fontSize: 12, textAlign: 'center' },
+  voiceAnswer: { fontSize: 15, lineHeight: 25, textAlign: 'center' },
   langRow: { flexDirection: 'row', gap: 8 },
   langChip: { borderWidth: 1, borderRadius: 16, paddingVertical: 6, paddingHorizontal: 14 },
   voiceEnd: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
