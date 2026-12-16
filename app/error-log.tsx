@@ -20,7 +20,7 @@ export default function ErrorLogScreen() {
   const { isAdmin } = useApp();
   const { groups: allGroups, loading, reload, resolve } = useErrorLogs();
   // قياسات سرعة سند (ai-perf) مو أخطاء — تبقى محفوظة للتشخيص بس ما تنعرض هنا
-  const groups = allGroups.filter(g => g.where !== 'ai-perf' && g.where !== 'sanad-miss');
+  const groups = allGroups.filter(g => g.where !== 'ai-perf' && g.where !== 'sanad-miss' && g.where !== 'sanad-voice');
   const [open, setOpen] = useState<string | null>(null);
 
   if (!isAdmin) return <View style={{ flex: 1, backgroundColor: colors.background }}><AppHeader title="سجل الأخطاء" /></View>;

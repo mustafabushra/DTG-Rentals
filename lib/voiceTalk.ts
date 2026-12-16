@@ -187,3 +187,47 @@ export function unlockSpeech(greeting: string) {
   } catch { return Promise.resolve(); }
 }
 
+
+/**
+ * بديل السماع لما الآيفون يرفض التعرّف على الكلام مرة ثانية: نسجّل الصوت نفسه (MediaRecorder)
+ * ونوقف لحالنا لما يسكت المتكلم (قياس مستوى الصوت)، والتسجيل يتحوّل نص بعدين (transcribeAudio).
+ */
+export function recordOnce(onLevel?: (speaking: boolean) => void): { promise: Promise<Blob | null>; stop: () => void } {
+  let stopFn = () => {};
+  const promise = new Promise<Blob | null>(async (resolve, reject) => {
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { reject(e); return; }
+    const MR = (globalThis as any).MediaRecorder;
+    const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/aac'].find(m => MR?.isTypeSupported?.(m)) || '';
+    let mr: any;
+    try { mr = new MR(stream, mime ? { mimeType: mime } : undefined); } catch (e) { stream.getTracks().forEach(t => t.stop()); reject(e); return; }
+    const chunks: Blob[] = [];
+    let heard = false, aborted = false, lastLoud = Date.now(); const t0 = Date.now();
+    const w = window as any; const AC = w.AudioContext || w.webkitAudioContext;
+    let ac: any = null, an: any = null, timer: any = null;
+    try { ac = new AC(); const src = ac.createMediaStreamSource(stream); an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an); } catch { /* بدون قياس: نوقف بالمهلة */ }
+    const buf = new Float32Array(1024);
+    const end = () => { clearInterval(timer); try { if (mr.state !== 'inactive') mr.stop(); } catch {} };
+    mr.ondataavailable = (e: any) => { if (e.data?.size) chunks.push(e.data); };
+    mr.onstop = () => {
+      stream.getTracks().forEach(t => t.stop()); try { ac?.close(); } catch {}
+      resolve(aborted || !heard || !chunks.length ? null : new Blob(chunks, { type: mr.mimeType || mime || 'audio/mp4' }));
+    };
+    stopFn = () => { aborted = true; end(); };
+    mr.start(200);
+    timer = setInterval(() => {
+      const now = Date.now();
+      if (an) {
+        an.getFloatTimeDomainData(buf);
+        let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const loud = Math.sqrt(sum / buf.length) > 0.025;
+        if (loud) { heard = true; lastLoud = now; }
+        onLevel?.(loud);
+        if (heard && now - lastLoud > 1300) return end();
+      } else heard = true;
+      if (!heard && now - t0 > 7000) return end();
+      if (now - t0 > (an ? 12000 : 6000)) end();
+    }, 100);
+  });
+  return { promise, stop: () => stopFn() };
+}
