@@ -18,7 +18,7 @@ import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantC
 import { instantAnswer } from '../../domain/services/InstantAnswers';
 import { askAI, transcribeAudio, geminiSpeak } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
-import { voiceSupported, createSpeaker, listenOnce, sayQuick, recordOnce } from '../../lib/voiceTalk';
+import { voiceSupported, createSpeaker, listenOnce, sayQuick, recordOnce, openMic, closeMic, recordTurn, type OpenMic } from '../../lib/voiceTalk';
 import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
 import { snowEnabled, setSnowEnabled, SNOW_CAP_BG, SNOW_EVT } from '../ui/SnowOverlay';
 import { playClip, playBlob, playSequence, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
@@ -244,6 +244,8 @@ export function AiOrb() {
   const speakerRef = useRef<ReturnType<typeof createSpeaker> | null>(null);
   const tapRestartRef = useRef(false);
   const runIdRef = useRef(0);
+  const micRef = useRef<OpenMic | null>(null);
+  const micP = useRef<Promise<OpenMic | null> | null>(null);
   const srOkRef = useRef(true); // التعرّف على الكلام شغال؟ (الآيفون يقفله أحياناً بعد أول جواب)
   const vtrace = useRef<string[]>([]);
   const vflushT = useRef<any>(null);
@@ -458,6 +460,8 @@ export function AiOrb() {
     voiceOnRef.current = false;
     setVoiceOn(false); setVoiceState('listening');
     listenStopRef.current?.(); listenStopRef.current = null;
+    closeMic(micRef.current); micRef.current = null;
+    if (micP.current) { micP.current.then(m => closeMic(m)).catch(() => {}); micP.current = null; }
     stopClip();
     speakerRef.current?.stop(); speakerRef.current = null;
     try { window.speechSynthesis.cancel(); } catch {}
@@ -492,8 +496,26 @@ export function AiOrb() {
           return t || '';
         } catch (e: any) { vlog('rec-fail ' + String(e?.name || e?.message || e).slice(0, 40)); listenStopRef.current = null; return null; }
       };
-      // الآيفون: بعد أول جواب التعرّف على الكلام يعلّق (يبدأ وما يرجع) ⇒ نروح للتسجيل على طول
-      if (srOkRef.current) {
+      // المايك المفتوح طول المحادثة (مثل ChatGPT) — الطريق الأساسي
+      if (!micRef.current && micP.current) { micRef.current = await micP.current; micP.current = null; }
+      let usedMic = false;
+      if (micRef.current && voiceOnRef.current) {
+        usedMic = true;
+        vlog('mic-turn');
+        try {
+          const r = recordTurn(micRef.current);
+          listenStopRef.current = r.stop;
+          const blob = await r.promise;
+          listenStopRef.current = null;
+          if (blob && voiceOnRef.current) {
+            setVoiceState('thinking'); setVoiceLive('أكتب اللي قلته…');
+            const b64: string = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] ?? ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
+            q = (await transcribeAudio(b64, blob.type)) || '';
+          }
+          vlog('mic-text ' + q.length + (blob ? '' : ' silent'));
+        } catch (e: any) { vlog('mic-fail ' + String(e?.name || e?.message || e).slice(0, 40)); listenStopRef.current = null; closeMic(micRef.current); micRef.current = null; usedMic = false; }
+      }
+      if (!usedMic && srOkRef.current) {
         try {
           vlog('sr-start');
           const l = listenOnce(t => setVoiceLive(t), voiceLangRef.current);
@@ -507,7 +529,7 @@ export function AiOrb() {
           srOkRef.current = false;
         }
       }
-      if (!q && !srOkRef.current && voiceOnRef.current && !tapRestartRef.current) {
+      if (!usedMic && !q && !srOkRef.current && voiceOnRef.current && !tapRestartRef.current) {
         setVoiceState('listening'); setVoiceLive('');
         const t = await viaRecorder();
         if (t === null) { flushVlog(); if (voiceOnRef.current) setVoiceState('paused'); return; }
@@ -519,7 +541,7 @@ export function AiOrb() {
         if (tapRestartRef.current) { tapRestartRef.current = false; continue; }
         // يظل يسمع بدون ما تضغط شي — ولو ما تكلم أحد قرابة دقيقة يوقف عشان ما يظل المايك شغال
         // بعد أول جواب: لو سمع ولا شي في جولة كاملة نوقف على "اضغط الكرة" — غالباً الآيفون قفل المايك بصمت
-        if (++empties >= (answered ? 1 : 3)) { setVoiceState('paused'); return; }
+        if (++empties >= (micRef.current ? 4 : answered ? 1 : 3)) { setVoiceState('paused'); return; }
         continue;
       }
       empties = 0; answered++;
@@ -547,7 +569,10 @@ export function AiOrb() {
         }
         if (!spoke && voiceOnRef.current) await playClip(ansA ? clip : 'not_understood');
         // بعد كل جواب نوقف على "اضغط الكرة وتكلّم": الآيفون ما يفتح المايك مرة ثانية إلا بضغطة، فنخليها واضحة بدل ما يعلّق
-        { vlog('answered'); flushVlog(); if (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)) srOkRef.current = false; if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused'); }
+        vlog('answered'); flushVlog();
+        if (micRef.current) { if (runIdRef.current !== my) return; continue; } // المايك مفتوح ⇒ يسمع السؤال الجاي لحاله
+        if (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)) srOkRef.current = false;
+        if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused');
         return;
       }
       const FILLERS = voiceLangRef.current === 'en' ? ['One moment, let me check.', 'Just a second.'] : ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
@@ -576,7 +601,10 @@ export function AiOrb() {
       sp.finish(ans);
       await sp.done();
       speakerRef.current = null;
-      { vlog('answered'); flushVlog(); if (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)) srOkRef.current = false; if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused'); }
+      vlog('answered'); flushVlog();
+      if (micRef.current) { if (runIdRef.current !== my) return; continue; }
+      if (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)) srOkRef.current = false;
+      if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused');
       return;
     }
   };
@@ -588,6 +616,8 @@ export function AiOrb() {
     // الآيفون يسمح بالصوت بس من ضغطة — نفتح الصوتين (جوجل والجوال) هنا مباشرة
     // مهم: أول نطق لازم يطلع من الضغطة نفسها مباشرة (بدون أي انتظار قبله)، وإلا الآيفون يسكّته
     unlockAudio();
+    // نفتح المايك من الضغطة نفسها ونخليه مفتوح لين نهاية المحادثة
+    try { micP.current = openMic().catch(e => { vlog('mic-open-fail ' + String(e?.name || e?.message || e).slice(0, 40)); return null; }); } catch { micP.current = null; }
     if (voiceLangRef.current !== 'en') {
       // الترحيب بصوت سند المسجّل، ومن الضغطة نفسها عشان الآيفون يفتح الصوت لباقي المحادثة
       preloadClips();

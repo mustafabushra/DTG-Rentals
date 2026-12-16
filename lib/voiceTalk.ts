@@ -233,3 +233,62 @@ export function recordOnce(onLevel?: (speaking: boolean) => void): { promise: Pr
   });
   return { promise, stop: () => stopFn() };
 }
+
+// ── مثل ChatGPT: نفتح المايك مرة وحدة أول المحادثة ونخليه مفتوح لين تنتهي ──
+// كل سؤال = تسجيل جديد من نفس المايك، ويوقف لحاله لما يسكت المتكلم. ما فيه "تحويل كلام" من المتصفح يعلّق،
+// وما فيه طلب إذن كل مرة.
+export type OpenMic = { stream: MediaStream; ac: any; an: any };
+export function openMic(): Promise<OpenMic> {
+  // getUserMedia تنادى فوراً (من الضغطة نفسها) — الآيفون يرفض لو جات بعد انتظار
+  const p = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } as any });
+  const w = window as any; const AC = w.AudioContext || w.webkitAudioContext;
+  let ac: any = null; try { ac = new AC(); ac.resume?.(); } catch {}
+  return Promise.race([p, new Promise<never>((_, rj) => setTimeout(() => rj(new Error('mic-timeout')), 8000))]).then(stream => {
+    let an: any = null;
+    try { const src = ac.createMediaStreamSource(stream); an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an); } catch {}
+    return { stream, ac, an };
+  });
+}
+export function closeMic(m: OpenMic | null) {
+  if (!m) return;
+  try { m.stream.getTracks().forEach(t => t.stop()); } catch {}
+  try { m.ac?.close(); } catch {}
+}
+/** تسجيل سؤال واحد من المايك المفتوح. null = ما تكلم أحد */
+export function recordTurn(m: OpenMic, onLevel?: (loud: boolean) => void): { promise: Promise<Blob | null>; stop: () => void } {
+  let stopFn = () => {};
+  const promise = new Promise<Blob | null>((resolve, reject) => {
+    try { m.ac?.resume?.(); } catch {}
+    const MR = (globalThis as any).MediaRecorder;
+    const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/aac'].find(x => MR?.isTypeSupported?.(x)) || '';
+    let mr: any;
+    try { mr = new MR(m.stream, mime ? { mimeType: mime } : undefined); } catch (e) { reject(e); return; }
+    const chunks: Blob[] = [];
+    let heard = false, aborted = false, lastLoud = Date.now(), timer: any = null; const t0 = Date.now();
+    const buf = new Float32Array(1024);
+    // مستوى الهدوء نقيسه أول نص ثانية ونعتبر الكلام اللي فوقه بوضوح
+    let floor = 0.01, samples = 0;
+    const end = () => { clearInterval(timer); try { if (mr.state !== 'inactive') mr.stop(); } catch {} };
+    mr.ondataavailable = (e: any) => { if (e.data?.size) chunks.push(e.data); };
+    mr.onstop = () => resolve(aborted || !heard || !chunks.length ? null : new Blob(chunks, { type: mr.mimeType || mime || 'audio/mp4' }));
+    mr.onerror = () => end();
+    stopFn = () => { aborted = true; end(); };
+    mr.start(200);
+    timer = setInterval(() => {
+      const now = Date.now();
+      if (m.an) {
+        m.an.getFloatTimeDomainData(buf);
+        let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        if (now - t0 < 500) { floor = (floor * samples + rms) / (samples + 1); samples++; onLevel?.(false); return; }
+        const loud = rms > Math.max(0.02, floor * 3);
+        if (loud) { heard = true; lastLoud = now; }
+        onLevel?.(loud);
+        if (heard && now - lastLoud > 1200) return end();
+      } else if (now - t0 > 5000) { heard = true; return end(); }
+      if (!heard && now - t0 > 15000) return end();
+      if (now - t0 > 30000) end();
+    }, 100);
+  });
+  return { promise, stop: () => stopFn() };
+}
