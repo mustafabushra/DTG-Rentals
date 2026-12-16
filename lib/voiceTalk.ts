@@ -59,7 +59,10 @@ function deviceSay(txt: string, onStop: (fn: () => void) => void): Promise<void>
       u.rate = lg === 'en' ? 1.0 : 1.05;
       u.onend = end; u.onerror = end;
       onStop(() => { try { window.speechSynthesis.cancel(); } catch {} end(); });
+      // الآيفون أحياناً يخلي النطق "موقوف مؤقتاً" بعد استخدام المايك — نرجّعه
+      try { window.speechSynthesis.resume(); } catch {}
       window.speechSynthesis.speak(u);
+      setTimeout(() => { try { if (window.speechSynthesis.paused) window.speechSynthesis.resume(); } catch {} }, 300);
       setTimeout(end, 4000 + txt.length * 110);
     } catch { end(); }
   });
@@ -69,7 +72,7 @@ function deviceSay(txt: string, onStop: (fn: () => void) => void): Promise<void>
  * يقول الرد قطعة قطعة وهو يوصل: feed(النص لين الحين) ثم finish(النص النهائي) ثم await done().
  * الصوت: جوجل الطبيعي لو مفعّل وضمن الحد الشهري، وإلا صوت الجوال. القطعة الجاية تتجهّز وهو يتكلم.
  */
-export function createSpeaker(synth?: (t: string) => Promise<string | null>, play?: (b64: string, onStop: (fn: () => void) => void) => Promise<void>, waitFirst?: () => Promise<void>) {
+export function createSpeaker(synth?: (t: string) => Promise<string | null>, play?: (b64: string, onStop: (fn: () => void) => void) => Promise<boolean | void>, waitFirst?: () => Promise<void>) {
   let spokenTo = 0;
   let final = false;
   let stopped = false;
@@ -90,8 +93,10 @@ export function createSpeaker(synth?: (t: string) => Promise<string | null>, pla
       let b64: string | null = null;
       if (item.audio) b64 = await item.audio;
       if (stopped) break;
-      if (b64 && play) await play(b64, fn => { stopCurrent = fn; });
-      else { useDevice = true; await deviceSay(item.txt, fn => { stopCurrent = fn; }); }
+      let played = false;
+      if (b64 && play) played = (await play(b64, fn => { stopCurrent = fn; })) !== false;
+      // ما اشتغل صوت جوجل (الآيفون منعه أو فشل) ⇒ نقولها بصوت الجوال بدل ما يسكت
+      if (!played && !stopped) { useDevice = true; await deviceSay(item.txt, fn => { stopCurrent = fn; }); }
       stopCurrent = null;
     }
     running = false;
@@ -176,3 +181,4 @@ export function unlockSpeech(greeting: string) {
     return new Promise<void>(r => { u.onend = () => r(); u.onerror = () => r(); setTimeout(r, 4000); });
   } catch { return Promise.resolve(); }
 }
+

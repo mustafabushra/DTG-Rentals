@@ -18,7 +18,9 @@ function ago(iso: string) {
 export default function ErrorLogScreen() {
   const { colors } = useAppTheme();
   const { isAdmin } = useApp();
-  const { groups, loading, reload, resolve } = useErrorLogs();
+  const { groups: allGroups, loading, reload, resolve } = useErrorLogs();
+  // قياسات سرعة سند (ai-perf) مو أخطاء — تبقى محفوظة للتشخيص بس ما تنعرض هنا
+  const groups = allGroups.filter(g => g.where !== 'ai-perf');
   const [open, setOpen] = useState<string | null>(null);
 
   if (!isAdmin) return <View style={{ flex: 1, backgroundColor: colors.background }}><AppHeader title="سجل الأخطاء" /></View>;

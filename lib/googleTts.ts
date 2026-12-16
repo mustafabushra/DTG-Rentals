@@ -43,18 +43,19 @@ export async function synthesize(text: string): Promise<string | null> {
 }
 
 /** يشغّل صوت (base64 mp3) ويرجع لما يخلص أو ينقطع */
-export function playAudio(b64: string, onStop: (fn: () => void) => void): Promise<void> {
+export function playAudio(b64: string, onStop: (fn: () => void) => void): Promise<boolean> {
+  // يرجع false لو ما قدر يشغّل الصوت — عشان نرجع لصوت الجوال بدل السكوت
   return new Promise(resolve => {
     try {
       if (!audioEl) audioEl = new Audio();
       const a = audioEl;
       let done = false;
-      const fin = () => { if (done) return; done = true; a.onended = null; a.onerror = null; resolve(); };
-      a.onended = fin; a.onerror = fin;
-      onStop(() => { try { a.pause(); } catch {} fin(); });
+      const fin = (ok: boolean) => { if (done) return; done = true; a.onended = null; a.onerror = null; resolve(ok); };
+      a.onended = () => fin(true); a.onerror = () => fin(false);
+      onStop(() => { try { a.pause(); } catch {} fin(true); });
       a.src = `data:audio/mp3;base64,${b64}`;
-      a.play().catch(fin);
-      setTimeout(fin, 60_000);
-    } catch { resolve(); }
+      a.play().catch(() => fin(false));
+      setTimeout(() => fin(true), 60_000);
+    } catch { resolve(false); }
   });
 }

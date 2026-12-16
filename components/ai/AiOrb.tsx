@@ -229,6 +229,7 @@ export function AiOrb() {
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceState, setVoiceState] = useState<'listening' | 'thinking' | 'speaking' | 'paused'>('listening');
   const [voiceLive, setVoiceLive] = useState('');
+  const [speaking, setSpeaking] = useState(false); // سند يقرأ الرد بصوت (بعد سؤال بالمايك)
   const [voiceLag, setVoiceLag] = useState<number | null>(null); // كم ثانية لين بدأ يرد
   // لغة السماع في المحادثة الصوتية (الآيفون يسمع لغة وحدة بكل مرة)
   const [voiceLang, setVoiceLang] = useState<'ar' | 'en'>(() => { try { return (localStorage.getItem('dtg-voice-lang') as any) === 'en' ? 'en' : 'ar'; } catch { return 'ar'; } });
@@ -298,36 +299,13 @@ export function AiOrb() {
 
   // ── الذاكرة السريعة: بعد ما يفتح التطبيق بثواني، نجهّز أجوبة الأسئلة الأكثر طلباً بالخلفية ──
   // فلما يضغطها المستخدم يطلع الجواب في لحظتها. مرة وحدة لكل نسخة بيانات.
-  const prefetchedRef = useRef<string>('');
-  useEffect(() => {
-    if (!isAuthenticated || dataLoading || !uid || !(properties?.length)) return;
-    const t = setTimeout(() => setWarm(true), 5000);
-    return () => clearTimeout(t);
-  }, [isAuthenticated, dataLoading, uid, properties?.length]);
-  useEffect(() => {
-    if (!warm || !ctxHash || !uid || prefetchedRef.current === ctxHash) return;
-    prefetchedRef.current = ctxHash;
-    let stop = false;
-    (async () => {
-      const qs = topQuestions(uid, ownerModeEarly ? OWNER_SUGGESTIONS : STAFF_SUGGESTIONS);
-      for (const q of qs) {
-        if (stop) return;
-        if (cachedAnswer(uid, q, ctxHash)) continue;
-        try {
-          const r = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + userRuleFor(), context, question: q, history: [] });
-          if (r.ok) storeAnswer(uid, q, ctxHash, r.answer);
-          else if (r.code === 'NOT_ENABLED') return;
-        } catch { return; }
-        await new Promise(res => setTimeout(res, 1500)); // ما نضغط على حد الطلبات
-      }
-    })();
-    return () => { stop = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [warm, ctxHash, uid]);
+  // (التجهيز المسبق بالخلفية انشال: كان يستهلك حصة الذكاء المجانية ويبطّئ الأسئلة الحقيقية.
+  //  الذاكرة باقية: السؤال اللي انسأل قبل بنفس البيانات يطلع جوابه فوراً.)
 
   // قفل المحادثة وهو يسجّل: نلغي التسجيل ونطفي المايك
   useEffect(() => {
     if (open) return;
+    if (!voiceOnRef.current && speakerRef.current) { speakerRef.current.stop(); speakerRef.current = null; setSpeaking(false); }
     if (voiceOnRef.current) {
       voiceOnRef.current = false; setVoiceOn(false);
       listenStopRef.current?.(); speakerRef.current?.stop();
@@ -488,19 +466,30 @@ export function AiOrb() {
     setShowHistory(false); setError(null);
     voiceOnRef.current = true; setVoiceOn(true); setVoiceState('speaking'); setVoiceLag(null); setVoiceLive('');
     // الآيفون يسمح بالصوت بس من ضغطة — نفتح الصوتين (جوجل والجوال) هنا مباشرة
+    // مهم: أول نطق لازم يطلع من الضغطة نفسها مباشرة (بدون أي انتظار قبله)، وإلا الآيفون يسكّته
     unlockAudio();
-    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } catch {}
-    const g = createSpeaker(synthesize, playAudio); speakerRef.current = g;
-    g.finish(firstName ? `هلا ${firstName}، تفضّل` : 'هلا، تفضّل');
-    await g.done();
-    speakerRef.current = null;
+    try { window.speechSynthesis.cancel(); } catch {}
+    await sayQuick(voiceLangRef.current === 'en' ? `Hi${firstName ? ' ' + firstName : ''}, go ahead.` : (firstName ? `هلا ${firstName}، تفضّل` : 'هلا، تفضّل'));
     if (voiceOnRef.current) runVoice();
   };
 
   const stopTracks = () => { try { recRef.current?.stream?.getTracks().forEach((t: any) => t.stop()); } catch {} };
+  // سؤال بالمايك ⇒ سند يرد كتابة وبصوت (اللي يسأل بصوته يتوقع يسمع الرد)
+  const askAloud = async (q: string) => {
+    speakerRef.current?.stop();
+    const sp = createSpeaker(synthesize, playAudio); speakerRef.current = sp;
+    setSpeaking(true);
+    const ans = await ask(q, { onSpeech: full => sp.feed(full) });
+    if (ans) { sp.finish(ans); await sp.done(); } else sp.stop();
+    if (speakerRef.current === sp) { speakerRef.current = null; setSpeaking(false); }
+  };
+  const stopSpeaking = () => { speakerRef.current?.stop(); speakerRef.current = null; setSpeaking(false); };
   const startRec = async () => {
     if (rec !== 'idle' || busy) return;
     setError(null); setLiveText('');
+    // نفتح الصوت من الضغطة نفسها عشان الآيفون يسمح لسند يتكلم لما يوصل الرد
+    stopSpeaking();
+    try { unlockAudio(); const u0 = new SpeechSynthesisUtterance('.'); u0.volume = 0; u0.lang = 'ar-SA'; window.speechSynthesis.speak(u0); } catch {}
     const SR = typeof window !== 'undefined' ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
     if (SR && nativeOkRef.current) {
       let sr: any;
@@ -528,7 +517,7 @@ export function AiOrb() {
         if (failedOver) { setRec('idle'); setLiveText(''); startRecorder(); return; }
         setRec('idle'); setLiveText('');
         if (st.cancelled) return;
-        if (st.text) ask(st.text);
+        if (st.text) askAloud(st.text);
         else setError('ما سمعت كلام واضح. جرّب مرة ثانية وقرّب الجوال.');
       };
       try { sr.start(); } catch { nativeOkRef.current = false; srRef.current = null; return startRecorder(); }
@@ -637,6 +626,11 @@ export function AiOrb() {
               <Text style={[s.title, { color: colors.text }]}>{ASSISTANT_NAME}</Text>
               <Text style={[s.sub, { color: colors.textSecondary }]}>المساعد الرقمي</Text>
             </View>
+            {speaking && !voiceOn && (
+              <TouchableOpacity onPress={stopSpeaking} style={s.iconBtn} accessibilityLabel="إيقاف صوت سند">
+                <Ionicons name="volume-mute-outline" size={22} color={colors.danger} />
+              </TouchableOpacity>
+            )}
             {!notEnabled && (
               <TouchableOpacity onPress={showHistory ? () => setShowHistory(false) : openHistory} style={s.iconBtn} accessibilityLabel={showHistory ? 'رجوع للمحادثة' : 'المحادثات السابقة'}>
                 <Ionicons name={showHistory ? 'chatbubble-ellipses-outline' : 'time-outline'} size={22} color={colors.textSecondary} />

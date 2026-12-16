@@ -46,7 +46,9 @@ let keyConfig: AssistantConfig | null | undefined;
 /** آخر نموذج نجح بالمفتاح — يُجرَّب أول */
 // النموذج اللي ردّ بسرعة آخر مرة — نبدأ فيه المرة الجاية (محفوظ على الجهاز)
 let KEY_MODEL: string | undefined = (() => { try { return localStorage.getItem('dtg-ai-key-model') || undefined; } catch { return undefined; } })();
-const rememberModel = (m: string) => { KEY_MODEL = m; try { localStorage.setItem('dtg-ai-key-model', m); } catch {} };
+// lite أحياناً يعلّق — ما نحفظه كأول اختيار
+const rememberModel = (m: string) => { if (/lite/.test(m)) return; KEY_MODEL = m; try { localStorage.setItem('dtg-ai-key-model', m); } catch {} };
+if (KEY_MODEL && /lite/.test(KEY_MODEL)) KEY_MODEL = undefined;
 /** مجرَّبة ديسمبر 2026: 3.5-flash يرد بسرعة، و3.8 وflash-latest يعلّقون وقت الزحمة */
 const KEY_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
 
@@ -56,7 +58,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
 
 function isNotEnabled(e: unknown): boolean {
   const s = String((e as any)?.code ?? '') + ' ' + String((e as any)?.message ?? e);
-  return /api-not-enabled|config-not-found|genai config|not been used|PERMISSION_DENIED|403|disabled|SERVICE_DISABLED/i.test(s);
+  return /api-not-enabled|config-not-found|genai config|not been used|PERMISSION_DENIED|403|disabled|SERVICE_DISABLED|App Check|app-check|401|UNAUTHENTICATED/i.test(s);
 }
 function isModelMissing(e: unknown): boolean {
   const s = String((e as any)?.message ?? e);
@@ -168,7 +170,7 @@ export async function askAI(args: { system: string; context: string; question: s
   if (res.ok) bump('aiRequests', 1);
   // قياس: لو الرد أخذ أكثر من 6 ثواني نسجّل وين راح الوقت (في سجل الأخطاء) عشان نعرف السبب
   const total = Date.now() - t0;
-  if (total > 6000) {
+  if (total > 10000) {
     try {
       const { reportError } = await import('./errorReporter');
       reportError(new Error(`AI_SLOW ${total}ms ok=${res.ok} ` + TRACE.join(' | ')), 'ai-perf');
@@ -232,14 +234,42 @@ async function askAIInner(args: { system: string; context: string; question: str
         if (!tc) return body;
         const j = JSON.parse(body); j.generationConfig.thinkingConfig = tc; return JSON.stringify(j);
       };
-      for (const model of models) {
-        const tk = Date.now();
-        let r = await streamKey(keyConfig.apiKey, model, bodyFor(model), args.onDelta);
-        tr(`key ${model} ${Date.now() - tk}ms ${r.ok ? 'ok' : `fail status=${(r as any).status ?? '-'} timeout=${(r as any).timeout ?? '-'}`}`);
-        if (!r.ok && r.status === 400 && THINK_OFF_OK) { THINK_OFF_OK = false; r = await streamKey(keyConfig.apiKey, model, body, args.onDelta); }
-        if (r.ok) { rememberModel(model); return { ok: true, answer: r.text, via: 'key' }; }
-        if (r.status && [400, 401, 403].includes(r.status)) return { ok: false, code: 'ERROR', message: 'مفتاح المساعد فيه مشكلة. راجع "ضبط المساعد".' };
-      }
+      // سباق: نبدأ بأسرع نموذج، ولو ما بدأ يكتب خلال ثانيتين ونص نشغّل اللي بعده معه،
+      // وأول واحد يبدأ يكتب هو اللي نكمل معه. كذا نموذج مزحوم ما يأخرنا 7 ثواني.
+      const onDeltaUser = args.onDelta;
+      const apiKey = keyConfig.apiKey;
+      const raced = await new Promise<{ ok: true; text: string; model: string } | { ok: false; fatal?: boolean }>(resolve => {
+        let winner = -1, launched = 0, finished = 0, settled = false;
+        const timers: any[] = [];
+        const done = (v: any) => { if (settled) return; settled = true; timers.forEach(clearTimeout); resolve(v); };
+        const launch = (i: number) => {
+          if (settled || i >= models.length || i < launched) return;
+          launched = i + 1;
+          const model = models[i];
+          const tk = Date.now();
+          const run = async () => {
+            let r = await streamKey(apiKey, model, bodyFor(model), full => { if (winner === -1) winner = i; if (winner === i) onDeltaUser(full); });
+            if (!r.ok && r.status === 400 && THINK_OFF_OK && winner !== i) {
+              THINK_OFF_OK = false;
+              r = await streamKey(apiKey, model, body, full => { if (winner === -1) winner = i; if (winner === i) onDeltaUser(full); });
+            }
+            return r;
+          };
+          run().then(r => {
+            tr(`key ${model} ${Date.now() - tk}ms ${r.ok ? 'ok' : `fail status=${(r as any).status ?? '-'} timeout=${(r as any).timeout ?? '-'}`}${winner === i ? ' WIN' : ''}`);
+            finished++;
+            if (r.ok && (winner === i || winner === -1)) { winner = i; return done({ ok: true, text: r.text, model }); }
+            if (winner === i) return done({ ok: false });            // الفايز انقطع في النص
+            if (!r.ok && launched < models.length) launch(launched);  // فشل بسرعة ⇒ اللي بعده فوراً
+            else if (finished >= launched && launched >= models.length && winner === -1) done({ ok: false, fatal: [401, 403].includes((r as any).status) });
+          });
+          // لو هذا ما بدأ يكتب خلال 2.5 ثانية، نشغّل اللي بعده معه
+          timers.push(setTimeout(() => { if (winner === -1) launch(i + 1); }, 2500));
+        };
+        launch(0);
+      });
+      if (raced.ok) { rememberModel(raced.model); return { ok: true, answer: raced.text, via: 'key' }; }
+      if (raced.fatal) return { ok: false, code: 'ERROR', message: 'مفتاح المساعد فيه مشكلة. راجع "ضبط المساعد".' };
       return { ok: false, code: 'ERROR', message: lastMsg };
     }
     for (const model of models) {
