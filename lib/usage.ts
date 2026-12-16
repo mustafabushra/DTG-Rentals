@@ -65,3 +65,6 @@ export function bump(field: 'aiRequests' | 'ttsChars', n: number) {
   if (cache && cache.month === monthKey()) cache.usage[field] += n;
   setDoc(doc(db, 'orgs', o, 'usage', monthKey()), { [field]: increment(n) }, { merge: true }).catch(() => {});
 }
+
+/** هل صوت جوجل مفعّل؟ من النسخة المحمّلة في الذاكرة بس (بدون انتظار) */
+export function ttsKeyCached(): boolean { return !!cache?.settings?.ttsKey; }

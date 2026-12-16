@@ -3,12 +3,14 @@
  * وضمن الحد الشهري (lib/usage). غير كذا نرجع لصوت الجوال.
  * الآيفون ما يشغّل صوت إلا بعد ضغطة: unlockAudio() تنادى من ضغطة زر المحادثة الصوتية.
  */
-import { ttsAllowed, bump } from './usage';
+import { ttsAllowed, bump, ttsKeyCached } from './usage';
 
 let audioEl: HTMLAudioElement | null = null;
 const SILENT = 'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
 
 export function unlockAudio() {
+  // بدون مفتاح صوت جوجل ما نحتاج نفتح مشغّل الصوت — وتشغيله كان يطلّع صوت "طق" مع كل ضغطة
+  if (!ttsKeyCached()) return;
   try {
     if (!audioEl) audioEl = new Audio();
     audioEl.src = SILENT;

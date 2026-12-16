@@ -423,8 +423,11 @@ export function AiOrb() {
         listenStopRef.current = l.stop;
         q = await l.promise;
       } catch {
-        setError('ما قدرت أوصل للمايك. اسمح للتطبيق باستخدام المايك والتعرّف على الكلام من إعدادات الجوال.');
-        endVoice(); return;
+        // الآيفون أحياناً يرفض يفتح المايك لحاله بدون ضغطة — ما نطلع من المحادثة:
+        // نوقف على "اضغط الكرة وتكلّم"، والضغطة تفتح المايك عادي.
+        listenStopRef.current = null;
+        if (voiceOnRef.current) setVoiceState('paused');
+        return;
       }
       listenStopRef.current = null;
       if (!voiceOnRef.current) return;
@@ -491,7 +494,7 @@ export function AiOrb() {
     setError(null); setLiveText('');
     // نفتح الصوت من الضغطة نفسها عشان الآيفون يسمح لسند يتكلم لما يوصل الرد
     stopSpeaking();
-    try { unlockAudio(); const u0 = new SpeechSynthesisUtterance('.'); u0.volume = 0; u0.lang = 'ar-SA'; window.speechSynthesis.speak(u0); } catch {}
+    try { unlockAudio(); const u0 = new SpeechSynthesisUtterance(' '); u0.volume = 0; u0.lang = 'ar-SA'; window.speechSynthesis.speak(u0); } catch {}
     const SR = typeof window !== 'undefined' ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
     if (SR && nativeOkRef.current) {
       let sr: any;
