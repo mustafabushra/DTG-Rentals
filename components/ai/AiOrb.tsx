@@ -453,6 +453,7 @@ export function AiOrb() {
       if (!ans) {
         // ما نوقف المحادثة: نقول إنه صار خلل ونرجع نسمع
         sp.stop();
+        await new Promise(r => setTimeout(r, 200)); // الآيفون يبلع النطق لو جاء مباشرة بعد الإلغاء
         const sp2 = createSpeaker(synthesize, playAudio); speakerRef.current = sp2;
         setVoiceState('speaking'); sp2.finish('ما قدرت أجاوب الحين، عيد سؤالك.');
         await sp2.done();
@@ -473,7 +474,7 @@ export function AiOrb() {
     // الآيفون يسمح بالصوت بس من ضغطة — نفتح الصوتين (جوجل والجوال) هنا مباشرة
     // مهم: أول نطق لازم يطلع من الضغطة نفسها مباشرة (بدون أي انتظار قبله)، وإلا الآيفون يسكّته
     unlockAudio();
-    try { window.speechSynthesis.cancel(); } catch {}
+    // (بدون cancel قبل النطق: في الآيفون cancel ثم speak مباشرة يبلع الجملة ويطلع ساكت)
     await sayQuick(voiceLangRef.current === 'en' ? `Hi${firstName ? ' ' + firstName : ''}, go ahead.` : (firstName ? `هلا ${firstName}، تفضّل` : 'هلا، تفضّل'));
     if (voiceOnRef.current) runVoice();
   };

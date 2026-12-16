@@ -54,8 +54,8 @@ function deviceSay(txt: string, onStop: (fn: () => void) => void): Promise<void>
     try {
       const u = new SpeechSynthesisUtterance(txt);
       const lg = langOf(txt);
+      // نحدد اللغة بس ونخلي الآيفون يختار صوته: اختيار صوت بعينه (خصوصاً "المحسّن") كان يطلع ساكت في بعض الأجهزة
       u.lang = lg === 'en' ? 'en-US' : 'ar-SA';
-      const v = pickVoice(lg); if (v) u.voice = v;
       u.rate = lg === 'en' ? 1.0 : 1.05;
       u.onend = end; u.onerror = end;
       onStop(() => { try { window.speechSynthesis.cancel(); } catch {} end(); });
