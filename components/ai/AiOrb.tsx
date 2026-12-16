@@ -246,7 +246,12 @@ export function AiOrb() {
   const runIdRef = useRef(0);
   const srOkRef = useRef(true); // التعرّف على الكلام شغال؟ (الآيفون يقفله أحياناً بعد أول جواب)
   const vtrace = useRef<string[]>([]);
-  const vlog = (m: string) => { vtrace.current.push(`${((Date.now() % 600000) / 1000).toFixed(1)} ${m}`); if (vtrace.current.length > 40) vtrace.current.shift(); };
+  const vflushT = useRef<any>(null);
+  const vlog = (m: string) => {
+    vtrace.current.push(`${((Date.now() % 600000) / 1000).toFixed(1)} ${m}`); if (vtrace.current.length > 40) vtrace.current.shift();
+    // نرسل السجل بعد ثانيتين هدوء — عشان لو علّق ينحفظ اللي صار قبل التعليقة
+    clearTimeout(vflushT.current); vflushT.current = setTimeout(() => flushVlog(), 2500);
+  };
   const flushVlog = () => {
     const t = vtrace.current.join(' | '); vtrace.current = [];
     if (t) import('../../lib/errorReporter').then(m => m.reportError(new Error(`VOICE ${Date.now()} ${t}`.slice(0, 900)), 'sanad-voice')).catch(() => {});
@@ -487,6 +492,7 @@ export function AiOrb() {
           return t || '';
         } catch (e: any) { vlog('rec-fail ' + String(e?.name || e?.message || e).slice(0, 40)); listenStopRef.current = null; return null; }
       };
+      // الآيفون: بعد أول جواب التعرّف على الكلام يعلّق (يبدأ وما يرجع) ⇒ نروح للتسجيل على طول
       if (srOkRef.current) {
         try {
           vlog('sr-start');
@@ -541,7 +547,7 @@ export function AiOrb() {
         }
         if (!spoke && voiceOnRef.current) await playClip(ansA ? clip : 'not_understood');
         // بعد كل جواب نوقف على "اضغط الكرة وتكلّم": الآيفون ما يفتح المايك مرة ثانية إلا بضغطة، فنخليها واضحة بدل ما يعلّق
-        { vlog('answered'); flushVlog(); if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused'); }
+        { vlog('answered'); flushVlog(); if (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)) srOkRef.current = false; if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused'); }
         return;
       }
       const FILLERS = voiceLangRef.current === 'en' ? ['One moment, let me check.', 'Just a second.'] : ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
@@ -570,7 +576,7 @@ export function AiOrb() {
       sp.finish(ans);
       await sp.done();
       speakerRef.current = null;
-      { vlog('answered'); flushVlog(); if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused'); }
+      { vlog('answered'); flushVlog(); if (typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)) srOkRef.current = false; if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused'); }
       return;
     }
   };
@@ -578,7 +584,7 @@ export function AiOrb() {
   const startVoice = async () => {
     if (voiceOnRef.current) return;
     setShowHistory(false); setError(null);
-    voiceOnRef.current = true; setVoiceOn(true); setVoiceState('speaking'); setVoiceLag(null); setVoiceLive('');
+    voiceOnRef.current = true; srOkRef.current = true; setVoiceOn(true); setVoiceState('speaking'); setVoiceLag(null); setVoiceLive('');
     // الآيفون يسمح بالصوت بس من ضغطة — نفتح الصوتين (جوجل والجوال) هنا مباشرة
     // مهم: أول نطق لازم يطلع من الضغطة نفسها مباشرة (بدون أي انتظار قبله)، وإلا الآيفون يسكّته
     unlockAudio();

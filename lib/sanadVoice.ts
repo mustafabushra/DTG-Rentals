@@ -41,7 +41,8 @@ function playSrc(src: string, maxMs: number): Promise<boolean> {
     const a = player(); if (!a) return resolve(false);
     stopClip();
     let done = false;
-    const fin = (ok: boolean) => { if (done) return; done = true; a.onended = null; a.onerror = null; if (stopCurrent === stop) stopCurrent = null; resolve(ok); };
+    // بعد التشغيل نفرّغ المشغّل: الآيفون يخلي جلسة الصوت على "تشغيل" والمايك ما يلقط شي لين يتفرّغ
+    const fin = (ok: boolean) => { if (done) return; done = true; a.onended = null; a.onerror = null; if (stopCurrent === stop) stopCurrent = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch {} resolve(ok); };
     const stop = () => { try { a.pause(); } catch {} fin(true); };
     stopCurrent = stop;
     try {

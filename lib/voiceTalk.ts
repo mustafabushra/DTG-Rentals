@@ -196,7 +196,9 @@ export function recordOnce(onLevel?: (speaking: boolean) => void): { promise: Pr
   let stopFn = () => {};
   const promise = new Promise<Blob | null>(async (resolve, reject) => {
     let stream: MediaStream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { reject(e); return; }
+    try {
+      stream = await Promise.race([navigator.mediaDevices.getUserMedia({ audio: true }), new Promise<never>((_, rj) => setTimeout(() => rj(new Error('mic-timeout')), 5000))]);
+    } catch (e) { reject(e); return; }
     const MR = (globalThis as any).MediaRecorder;
     const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/aac'].find(m => MR?.isTypeSupported?.(m)) || '';
     let mr: any;
