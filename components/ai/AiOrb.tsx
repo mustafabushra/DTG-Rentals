@@ -437,13 +437,16 @@ export function AiOrb() {
     speakerRef.current?.stop(); speakerRef.current = null;
     try { window.speechSynthesis.cancel(); } catch {}
   };
+  const tapRestartRef = useRef(false);
   const interruptVoice = () => {
     // ضغطة على الكرة وهو يتكلم = قاطعه وخله يسمعك
     if (voiceState === 'speaking') { stopClip(); speakerRef.current?.stop(); }
     else if (voiceState === 'paused') runVoiceRef.current?.();
+    // ضغطة وهو "يسمع" = افتح المايك من جديد من الضغطة نفسها (لو الآيفون كان قافله بصمت)
+    else if (voiceState === 'listening' && listenStopRef.current) { tapRestartRef.current = true; listenStopRef.current(); }
   };
   const runVoice = async () => {
-    let empties = 0;
+    let empties = 0; let answered = 0;
     while (voiceOnRef.current) {
       setVoiceState('listening'); setVoiceLive('');
       let q = '';
@@ -461,11 +464,13 @@ export function AiOrb() {
       listenStopRef.current = null;
       if (!voiceOnRef.current) return;
       if (!q) {
+        if (tapRestartRef.current) { tapRestartRef.current = false; continue; }
         // يظل يسمع بدون ما تضغط شي — ولو ما تكلم أحد قرابة دقيقة يوقف عشان ما يظل المايك شغال
-        if (++empties >= 6) { setVoiceState('paused'); return; }
+        // بعد أول جواب: لو سمع ولا شي في جولة كاملة نوقف على "اضغط الكرة" — غالباً الآيفون قفل المايك بصمت
+        if (++empties >= (answered ? 1 : 3)) { setVoiceState('paused'); return; }
         continue;
       }
-      empties = 0;
+      empties = 0; answered++;
       setVoiceState('thinking'); setVoiceLive(q); setVoiceLag(null); setVoiceAnswer('');
       const t0 = Date.now();
       // يصبّرك مثل ChatGPT: يقول كلمة انتظار على طول، ولو طوّل يقول ثانية

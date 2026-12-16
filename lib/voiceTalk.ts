@@ -140,9 +140,10 @@ export function listenOnce(onLive: (t: string) => void, lang: 'ar' | 'en' = 'ar'
   let text = '';
   let aborted = false;
   let settled = false;
-  let silence: any = null, maxT: any = null, endT: any = null;
+  let silence: any = null, maxT: any = null, endT: any = null, startT: any = null;
+  let started = false; const t0 = Date.now();
   let finish: (t: string) => void = () => {};
-  const clearAll = () => { clearTimeout(silence); clearTimeout(maxT); clearTimeout(endT); };
+  const clearAll = () => { clearTimeout(silence); clearTimeout(maxT); clearTimeout(endT); clearTimeout(startT); };
   const requestStop = () => {
     try { sr.stop(); } catch {}
     clearTimeout(endT);
@@ -162,8 +163,13 @@ export function listenOnce(onLive: (t: string) => void, lang: 'ar' | 'en' = 'ar'
       const code = String(e?.error ?? '');
       if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(code)) { settled = true; clearAll(); reject(new Error(code)); }
     };
-    sr.onend = () => finish(aborted ? '' : text);
+    const dead = () => { if (settled) return; settled = true; clearAll(); try { sr.abort(); } catch {} reject(new Error('mic-dead')); };
+    sr.onstart = () => { started = true; }; sr.onaudiostart = () => { started = true; };
+    // الآيفون أحياناً "يفتح" المايك بدون ضغطة وهو فعلياً ما يسمع: ينتهي فوراً بدون نص، أو ما يبدأ أصلاً.
+    // هذي نعتبرها رفض ⇒ المحادثة توقف على "اضغط الكرة وتكلّم" بدل ما تعلّق على "أسمعك".
+    sr.onend = () => { if (!aborted && !text && Date.now() - t0 < 2500) return dead(); finish(aborted ? '' : text); };
     try { sr.start(); } catch (e) { settled = true; reject(e); return; }
+    startT = setTimeout(() => { if (!started && !text) dead(); }, 2500);
     maxT = setTimeout(requestStop, 9000);
   });
   return { promise, stop: () => { aborted = true; try { sr.abort(); } catch {} finish(''); } };
