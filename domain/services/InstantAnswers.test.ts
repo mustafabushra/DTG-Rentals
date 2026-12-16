@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { numTokens } from './InstantAnswers';
+import { numTokens, fixTypos } from './InstantAnswers';
 import { instantAnswer, norm } from './InstantAnswers';
 
 const TODAY = '2026-12-16';
@@ -85,5 +85,22 @@ describe('numTokens — نطق الأرقام', () => {
     expect(t(45300)).toBe('5 و 40 1000 و 300'); expect(t(11000)).toBe('11 1000');
     expect(t(1250000)).toBe('1000000 و 200 و 50 1000'); expect(t(3000000)).toBe('3 millions');
     expect(numTokens(2e9)).toBeNull();
+  });
+});
+
+describe('fixTypos — الأخطاء الإملائية', () => {
+  const f = (q: string, p: string[] = []) => fixTypos(norm(q), new Set(p));
+  it('يصحّح القريب من كلمات المواضيع', () => {
+    expect(f('كم غيار الشهر')).toBe('كم ايجار الشهر');
+    expect(f('مين المتاخرن')).toContain('متاخر');
+    expect(f('الشيكت')).toBe('الشيكات');
+    expect(f('الوحدات الشاغرو')).toContain('الشاغر');
+    expect(f('تحصبل الشهر')).toBe('تحصيل الشهر');
+  });
+  it('ما يلمس الصحيح ولا الأسماء', () => {
+    expect(f('كم عدد العقود')).toBe('كم عدد العقود');
+    expect(f('وش وضع شاكر', ['شاكر'])).toBe('وش وضع شاكر');
+    expect(f('السلام عليكم')).toBe('السلام عليكم');
+    expect(f('ايش الاخبار اليوم')).toBe('ايش الاخبار اليوم');
   });
 });

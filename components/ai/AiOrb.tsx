@@ -372,6 +372,8 @@ export function AiOrb() {
       scrollEnd();
       return quick;
     }
+    // سؤال ما عرفه العقل السريع: نسجّله (where=sanad-miss) عشان نضيف صيغته ونطوّر سند من أسئلة الناس الحقيقية
+    import('../../lib/errorReporter').then(m => m.reportError(new Error('SANAD_MISS ' + q.slice(0, 200)), 'sanad-miss')).catch(() => {});
     // جواب جاهز من الذاكرة (أول سؤال + نفس البيانات) ⇒ فوري
     const hit = history.length === 0 && ctxHash ? cachedAnswer(uid, q, ctxHash) : null;
     if (hit) {

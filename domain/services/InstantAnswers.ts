@@ -39,6 +39,38 @@ export function norm(q: string): string {
     .replace(/[؟?!.,،:;"'()]/g, ' ')
     .replace(/\s+/g, ' ').trim();
 }
+// ── تصحيح الأخطاء الإملائية: "غيار" ⇒ "ايجار"، "متاخرن" ⇒ "متاخرين" ──
+const VOCAB = ['متاخر', 'متاخرين', 'متاخرات', 'شيكات', 'عقود', 'تحصيل', 'مستحق', 'مستحقات', 'دفعات', 'دفعه', 'اقساط', 'شاغر', 'شاغره', 'فاضي', 'فاضيه', 'اشغال', 'موجر', 'موجره',
+  'عقار', 'عقارات', 'عماره', 'وحده', 'وحدات', 'شقه', 'مستاجر', 'مستاجرين', 'ايجار', 'ايجارات', 'ايراد', 'ملخص', 'تجديد', 'تنتهي', 'اسبوع', 'الشهر', 'السنه', 'الماضي'];
+const KEEP = new Set(['عدد', 'هذا', 'هذي', 'اليوم', 'عندنا', 'عندي', 'باقي', 'واحد', 'كلهم', 'شكرا', 'مرحبا', 'سلام', 'السلام', 'عليكم', 'اخبار', 'الاخبار', 'الوضع', 'وضعنا', 'انتهاء', 'منتهي', 'ينتهي', 'تجدد', 'الدفعات', 'العقود', 'العقد', 'العقار', 'الشيك', 'شهر', 'سنه', 'شقق', 'عماير', 'مباني', 'مبني', 'حصلنا', 'محصل', 'انحصل', 'استلمنا', 'جانا', 'تاخير', 'المديون', 'خاليه', 'الجايه', 'القادمه', 'النهائيه', 'ماجور', 'تخلص', 'قربت', 'موجود', 'تسمعني']);
+function lev(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+/** يصحّح الكلمات القريبة من كلمات المواضيع. protect = كلمات ما نلمسها (أسماء المستأجرين) */
+export function fixTypos(n: string, protect: Set<string> = new Set()): string {
+  return n.split(' ').map(w0 => {
+    if (w0.length < 4 || KEEP.has(w0) || protect.has(w0) || /[a-z0-9]/.test(w0)) return w0;
+    // نشيل "ال" و"و" و"لل" و"بال" من البداية ونرجعها بعد التصحيح
+    const m = /^(وال|بال|لل|ال|و)?(.+)$/.exec(w0)!;
+    const pre = m[1] && m[2].length >= 4 ? m[1] : ''; const w = pre ? m[2] : w0;
+    if (KEEP.has(w) || protect.has(w) || VOCAB.some(v => w.includes(v))) return w0;
+    let best = '', bestD = 9;
+    for (const v of VOCAB) {
+      // حرف واحد غلط للكلمات القصيرة، وحرفين للي خمسة وأكثر بشرط نفس آخر حرف
+      const max = v.length >= 5 && w.length >= 4 && w[w.length - 1] === v[v.length - 1] ? 2 : 1;
+      const d = lev(w, v, max);
+      if (d <= max && d < bestD) { best = v; bestD = d; }
+    }
+    return best ? pre + best : w0;
+  }).join(' ');
+}
 const has = (n: string, ...words: string[]) => words.some(w => n.includes(w));
 
 function sumByCur<T>(rows: T[], amount: (r: T) => number, cur: (r: T) => string | undefined, def: string): string {
@@ -106,8 +138,9 @@ function dateAr(iso?: string): string {
 const first = (name?: string) => (name || '').trim().split(/\s+/)[0] || '';
 
 export function instantAnswer(question: string, data: InstantData, opts: InstantOptions = {}): InstantAnswer | null {
-  const n = norm(question);
-  if (!n) return null;
+  const n0 = norm(question);
+  if (!n0) return null;
+  const n = fixTypos(n0, new Set((data.tenants ?? []).flatMap(t => norm((t as any).name || '').split(' '))));
   const today = opts.today ?? new Date().toISOString().split('T')[0];
   const def = opts.defaultCurrency || 'SAR';
   const me = first(opts.userName);
@@ -200,7 +233,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
   }
 
   // ── تحصيل الشهر / الدخل ──
-  if (has(n, 'حصلنا', 'تحصيل', 'محصل', 'انحصل', 'دخل', 'الايراد', 'ايراد', 'استلمنا', 'جانا', 'كم دخل')) {
+  if (has(n, 'حصلنا', 'تحصيل', 'محصل', 'انحصل', 'دخل', 'ايجار', 'الايراد', 'ايراد', 'استلمنا', 'جانا', 'كم دخل')) {
     const lastMonth = has(n, 'الشهر الماضي', 'الشهر اللي فات', 'الشهر الفايت');
     const year = has(n, 'السنه', 'هالسنه', 'العام');
     const d = new Date(today + 'T00:00:00Z');
