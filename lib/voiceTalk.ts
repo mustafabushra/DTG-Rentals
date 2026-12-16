@@ -169,7 +169,6 @@ export function listenOnce(onLive: (t: string) => void, lang: 'ar' | 'en' = 'ar'
     // هذي نعتبرها رفض ⇒ المحادثة توقف على "اضغط الكرة وتكلّم" بدل ما تعلّق على "أسمعك".
     sr.onend = () => { if (!aborted && !text && Date.now() - t0 < 2500) return dead(); finish(aborted ? '' : text); };
     try { sr.start(); } catch (e) { settled = true; reject(e); return; }
-    startT = setTimeout(() => { if (!started && !text) dead(); }, 2500);
     maxT = setTimeout(requestStop, 9000);
   });
   return { promise, stop: () => { aborted = true; try { sr.abort(); } catch {} finish(''); } };

@@ -242,6 +242,7 @@ export function AiOrb() {
   const voiceOnRef = useRef(false);
   const speakerRef = useRef<ReturnType<typeof createSpeaker> | null>(null);
   const tapRestartRef = useRef(false);
+  const runIdRef = useRef(0);
   const listenStopRef = useRef<(() => void) | null>(null);
   const runVoiceRef = useRef<(() => void) | null>(null);
   const canVoice = Platform.OS === 'web' && voiceSupported();
@@ -441,13 +442,14 @@ export function AiOrb() {
   };
   const interruptVoice = () => {
     // ضغطة على الكرة وهو يتكلم = قاطعه وخله يسمعك
-    if (voiceState === 'speaking') { stopClip(); speakerRef.current?.stop(); }
+    if (voiceState === 'speaking') { stopClip(); speakerRef.current?.stop(); runVoiceRef.current?.(); }
     else if (voiceState === 'paused') runVoiceRef.current?.();
     // ضغطة وهو "يسمع" = افتح المايك من جديد من الضغطة نفسها (لو الآيفون كان قافله بصمت)
     else if (voiceState === 'listening' && listenStopRef.current) { tapRestartRef.current = true; listenStopRef.current(); }
   };
   const runVoice = async () => {
     let empties = 0; let answered = 0;
+    const my = ++runIdRef.current; // ضغطة جديدة تبدأ جولة جديدة، والقديمة ما تغيّر الحالة بعدها
     while (voiceOnRef.current) {
       setVoiceState('listening'); setVoiceLive('');
       let q = '';
@@ -459,7 +461,7 @@ export function AiOrb() {
         // الآيفون أحياناً يرفض يفتح المايك لحاله بدون ضغطة — ما نطلع من المحادثة:
         // نوقف على "اضغط الكرة وتكلّم"، والضغطة تفتح المايك عادي.
         listenStopRef.current = null;
-        if (voiceOnRef.current) setVoiceState('paused');
+        if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused');
         return;
       }
       listenStopRef.current = null;
@@ -490,7 +492,9 @@ export function AiOrb() {
         if (!voiceOnRef.current) return;
         // الجواب منطوق بأرقامه لو قدرنا نركّبه، وإلا الجملة الجاهزة
         if (!(ansA && sayA && await playSequence(sayA))) { if (voiceOnRef.current) await playClip(ansA ? clip : 'not_understood'); }
-        continue;
+        // بعد كل جواب نوقف على "اضغط الكرة وتكلّم": الآيفون ما يفتح المايك مرة ثانية إلا بضغطة، فنخليها واضحة بدل ما يعلّق
+        if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused');
+        return;
       }
       const FILLERS = voiceLangRef.current === 'en' ? ['One moment, let me check.', 'Just a second.'] : ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
       // كلمة الانتظار تنقال بس لو الجواب ما جا خلال ثانية (الأجوبة الفورية ما تحتاجها)
@@ -518,6 +522,8 @@ export function AiOrb() {
       sp.finish(ans);
       await sp.done();
       speakerRef.current = null;
+      if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused');
+      return;
     }
   };
   runVoiceRef.current = () => { if (voiceOnRef.current) runVoice(); };
