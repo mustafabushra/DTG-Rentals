@@ -104,7 +104,12 @@ export async function buildSequence(tokens: string[]): Promise<Blob> {
 export async function playSequence(tokens: string[]): Promise<boolean> {
   if (tokens.length === 1 && !tokens[0].includes('/')) return playClip(tokens[0] as SanadClip);
   let src: string;
-  try { src = URL.createObjectURL(await buildSequence(tokens)); } catch { return false; }
+  try {
+    // مهلة: لو الجوال علّق في فك الصوت ما نخلي سند ساكت — نرجع للجملة الجاهزة
+    const blob = await Promise.race([buildSequence(tokens), new Promise<null>(r => setTimeout(() => r(null), 2500))]);
+    if (!blob) return false;
+    src = URL.createObjectURL(blob);
+  } catch { return false; }
   const ok = await playSrc(src, 30000);
   try { URL.revokeObjectURL(src); } catch {}
   return ok;
