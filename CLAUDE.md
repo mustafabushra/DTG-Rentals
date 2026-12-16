@@ -16,3 +16,4 @@
 - محتوى الملفات ما ينحفظ داخل سجل المرفق: دائماً في `fileChunks` (`saveChunks`) والمرفق فيه `chunks` بس. الصور: `uri` = نسخة مصغّرة، والكاملة في `fileChunks` (`fullChunks`). السبب: كانت 93% من حجم التحميل عند فتح التطبيق.
 - سجل الإجراءات ينحمّل منه آخر 300 عند الفتح (`AUDIT_INITIAL`)، والكامل من صفحة السجل (`loadAllAuditLogs`).
 - ويدجت الآيفون (Scriptable): المصدر `widget/DTG-Widget.js`، وبعد أي تعديل شغّل `python3 widget/build.py` (يبني `public/widget/DTG.scriptable`). صفحة التركيب: `/widget/`.
+- `components/ai/AiOrb.tsx` فيه `return null` مبكر (حوالي سطر 326): **أي hook جديد (useRef/useState/useEffect) لازم ينحط فوقه** مع باقي الـ hooks. hook تحته = التطبيق كله يطلع "حدث خطأ غير متوقع" عند الفتح (صارت 16 ديسمبر 2026).
