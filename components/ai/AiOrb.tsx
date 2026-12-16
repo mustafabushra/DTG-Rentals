@@ -16,12 +16,12 @@ import { shouldShowBottomBar } from '../navigation/WebBottomBar';
 import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
 import { instantAnswer } from '../../domain/services/InstantAnswers';
-import { askAI, transcribeAudio } from '../../lib/aiEngine';
+import { askAI, transcribeAudio, geminiSpeak } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import { voiceSupported, createSpeaker, listenOnce, sayQuick } from '../../lib/voiceTalk';
 import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
 import { snowEnabled, setSnowEnabled, SNOW_CAP_BG, SNOW_EVT } from '../ui/SnowOverlay';
-import { playClip, playSequence, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
+import { playClip, playBlob, playSequence, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
@@ -29,6 +29,7 @@ import type { ChatTurn } from '../../lib/assistantClient';
 const ORB_SIZE = 54;
 /** اسم المساعد */
 const ASSISTANT_NAME = 'سند';
+const VOICE_NAME = 'Orus'; // صوت سند للأجوبة الجديدة (gemini-3.8-flash-tts) — يتغيّر لو عرفنا اسم صوت التسجيلات
 /** حجم الكرة لما تستقر في رأس المحادثة */
 const DOCK_SIZE = 40;
 
@@ -498,8 +499,13 @@ export function AiOrb() {
         markA();
         await waitP;
         if (!voiceOnRef.current) return;
-        // الجواب منطوق بأرقامه لو قدرنا نركّبه، وإلا الجملة الجاهزة
-        if (!(ansA && sayA && await playSequence(sayA))) { if (voiceOnRef.current) await playClip(ansA ? clip : 'not_understood'); }
+        // 1) جواب جاهز بأرقامه من الصوت المسجّل  2) جواب جديد من النموذج: نولّد صوته بنفس الصوت  3) الجملة الجاهزة
+        let spoke = !!(ansA && sayA && await playSequence(sayA));
+        if (!spoke && ansA && clip === 'show_answer' && voiceOnRef.current) {
+          const b = await geminiSpeak(ansA, VOICE_NAME);
+          if (b && voiceOnRef.current) spoke = await playBlob(b);
+        }
+        if (!spoke && voiceOnRef.current) await playClip(ansA ? clip : 'not_understood');
         // بعد كل جواب نوقف على "اضغط الكرة وتكلّم": الآيفون ما يفتح المايك مرة ثانية إلا بضغطة، فنخليها واضحة بدل ما يعلّق
         if (voiceOnRef.current && runIdRef.current === my) setVoiceState('paused');
         return;
@@ -562,7 +568,10 @@ export function AiOrb() {
       let clip: SanadClip = 'show_answer'; let sayA: string[] | undefined;
       setSpeaking(true);
       const ansA = await ask(q, { onSpeech: (_f, c, sy) => { if (c) clip = c as SanadClip; sayA = sy; } });
-      if (ansA && !(sayA && await playSequence(sayA))) await playClip(clip);
+      if (ansA && !(sayA && await playSequence(sayA))) {
+        const b = clip === 'show_answer' ? await geminiSpeak(ansA, VOICE_NAME) : null;
+        if (!(b && await playBlob(b))) await playClip(clip);
+      }
       setSpeaking(false);
       return;
     }

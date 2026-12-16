@@ -355,3 +355,45 @@ export async function transcribeAudio(base64: string, mimeType: string): Promise
   }
   throw new Error(firebaseState === false ? 'المساعد مو مفعّل لحسابك للحين.' : 'ما قدرت أفهم التسجيل الحين. جرّب مرة ثانية.');
 }
+
+// ── صوت سند للأجوبة الجديدة: نفس نموذج الصوت اللي انسجّلت منه الجمل (gemini-3.8-flash-tts) وبنفس المفتاح ──
+// مجاني ضمن حصة جوجل اليومية. لو خلصت الحصة (429) نوقفه لين بكرة ونرجع للجملة الجاهزة.
+const TTS_MODEL = 'gemini-3.8-flash-tts';
+const TTS_DAY_KEY = 'dtg-tts-off-day';
+export async function geminiSpeak(text: string, voice = 'Orus'): Promise<Blob | null> {
+  const today = new Date().toISOString().slice(0, 10);
+  try { if (localStorage.getItem(TTS_DAY_KEY) === today) return null; } catch {}
+  if (keyConfig === undefined) {
+    try { keyConfig = await loadAssistantConfig(getActiveOrgId()); } catch { keyConfig = null; }
+  }
+  if (!keyConfig?.apiKey || keyConfig.enabled === false) return null;
+  const clean = text.replace(/\*\*/g, '').replace(/^[-•]\s*/gm, '').replace(/\n+/g, '، ').slice(0, 400);
+  try {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = setTimeout(() => ctl?.abort(), 9000);
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent`, {
+      method: 'POST', signal: ctl?.signal,
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': String(keyConfig.apiKey) },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: `اقرأ بلهجة سعودية طبيعية وهادئة: ${clean}` }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+      }),
+    });
+    clearTimeout(t);
+    if (r.status === 429) { try { localStorage.setItem(TTS_DAY_KEY, today); } catch {} return null; }
+    if (!r.ok) return null;
+    const j = await r.json();
+    const part = j?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data)?.inlineData;
+    if (!part?.data) return null;
+    const bin = atob(part.data); const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const mime = String(part.mimeType || '');
+    if (mime.includes('wav') || mime.includes('mpeg')) return new Blob([u8], { type: mime });
+    // PCM خام (L16) ⇒ نلفّه WAV
+    const rate = Number(/rate=(\d+)/.exec(mime)?.[1] || 24000);
+    const h = new DataView(new ArrayBuffer(44)); const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) h.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); h.setUint32(4, 36 + u8.length, true); w(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+    h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, u8.length, true);
+    return new Blob([h.buffer, u8], { type: 'audio/wav' });
+  } catch { return null; }
+}

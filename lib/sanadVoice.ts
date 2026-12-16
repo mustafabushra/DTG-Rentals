@@ -90,6 +90,14 @@ export async function playSequence(tokens: string[]): Promise<boolean> {
   return ok;
 }
 
+/** يشغّل صوت جاهز (Blob) بنفس المشغّل */
+export async function playBlob(b: Blob): Promise<boolean> {
+  const src = URL.createObjectURL(b);
+  const ok = await playSrc(src, 60000);
+  try { URL.revokeObjectURL(src); } catch {}
+  return ok;
+}
+
 export function stopClip() { try { stopCurrent?.(); } catch {} }
 
 /** يحمّل الجمل في الخلفية عشان تشتغل فوراً وبدون نت بعدين */
