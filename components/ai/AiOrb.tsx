@@ -15,6 +15,7 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 import { shouldShowBottomBar } from '../navigation/WebBottomBar';
 import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
+import { instantAnswer } from '../../domain/services/InstantAnswers';
 import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import { voiceSupported, createSpeaker, listenOnce, sayQuick } from '../../lib/voiceTalk';
@@ -346,6 +347,28 @@ export function AiOrb() {
     const history = turnsRef.current;
     const chatId = chatIdRef.current;
     recordQuestion(uid, q);
+    // ── العقل السريع: الأسئلة اليومية تنجاوب من بيانات التطبيق مباشرة (بدون نت ولا انتظار) ──
+    let quick: string | null = null;
+    try {
+      quick = instantAnswer(q, { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
+        { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME })?.text ?? null;
+    } catch { quick = null; }
+    if (quick) {
+      const all: ChatTurn[] = [...history, { role: 'user', text: q }, { role: 'model', text: quick }];
+      setTurns(all);
+      setTypingIdx(all.length - 1);
+      const id = chatId ?? newChatId();
+      if (!chatId) setChatId(id);
+      saveChat(id, all).then(saved => {
+        if (saved) setChats(prev => [saved, ...prev.filter(c => c.id !== id)].slice(0, 20));
+      }).catch(() => {});
+      turnsRef.current = all;
+      chatIdRef.current = id;
+      busyRef.current = false;
+      opts?.onSpeech?.(quick);
+      scrollEnd();
+      return quick;
+    }
     // جواب جاهز من الذاكرة (أول سؤال + نفس البيانات) ⇒ فوري
     const hit = history.length === 0 && ctxHash ? cachedAnswer(uid, q, ctxHash) : null;
     if (hit) {
@@ -441,13 +464,15 @@ export function AiOrb() {
       const t0 = Date.now();
       // يصبّرك مثل ChatGPT: يقول كلمة انتظار على طول، ولو طوّل يقول ثانية
       const FILLERS = voiceLangRef.current === 'en' ? ['One moment, let me check.', 'Just a second.'] : ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
-      let fillerP: Promise<void> = sayQuick(FILLERS[Math.floor(Math.random() * FILLERS.length)]);
+      // كلمة الانتظار تنقال بس لو الجواب ما جا خلال ثانية (الأجوبة الفورية ما تحتاجها)
+      let fillerP: Promise<void> = Promise.resolve();
       const sp = createSpeaker(synthesize, playAudio, () => fillerP); speakerRef.current = sp;
       let first = true;
+      const fillT = setTimeout(() => { if (first && voiceOnRef.current) fillerP = sayQuick(FILLERS[Math.floor(Math.random() * FILLERS.length)]); }, 1000);
       const slowT = setTimeout(() => { if (first && voiceOnRef.current) fillerP = fillerP.then(() => sayQuick(voiceLangRef.current === 'en' ? 'Almost there.' : 'ثواني وأجاوبك')); }, 7000);
       const markFirst = () => { if (first) { first = false; setVoiceLag((Date.now() - t0) / 1000); setVoiceState('speaking'); } };
       const ans = await ask(q, { onSpeech: full => { markFirst(); setVoiceAnswer(full); sp.feed(full); } });
-      clearTimeout(slowT);
+      clearTimeout(slowT); clearTimeout(fillT);
       if (ans) setVoiceAnswer(ans);
       if (!voiceOnRef.current) return;
       if (!ans) {
