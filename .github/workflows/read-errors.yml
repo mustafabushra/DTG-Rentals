@@ -11,14 +11,5 @@ jobs:
           AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
           q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":$2}]}}"; }
           f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
-          K=AIzaSyBxvM8zwsGFnKsKjRSko5sLNnYA8XqFLqU
-          for m in gemini-3.5-flash gemini-flash-latest gemini-2.5-flash gemini-3.5-flash-lite; do
-            for tc in none minimal; do
-              if [ $tc = none ]; then B='{"contents":[{"role":"user","parts":[{"text":"قل هلا"}]}]}'; else B='{"contents":[{"role":"user","parts":[{"text":"قل هلا"}]}],"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}}'; fi
-              S=$(date +%s%N)
-              R=$(curl -s -m 30 -H "content-type: application/json" -H "Referer: https://dtg-rentals.web.app/" -d "$B" "https://firebasevertexai.googleapis.com/v1beta/projects/dtg-rentals/models/$m:generateContent?key=$K")
-              E=$(( ($(date +%s%N)-S)/1000000 ))
-              echo "FB $m think=$tc ${E}ms $(echo "$R" | jq -c '{err:(.error.message // null|tostring|.[0:160]), code:.error.code, ok:(.candidates!=null)}')"
-            done
-          done
+          q errorLogs true | jq -c "$f | select((.f.message // \"\")|startswith(\"AI_SLOW\")) | {at:(.f.createdAt // .f.timestamp // .f.at), m:(.f.message|gsub(\"https?://[^ ]+\";\"URL\")|.[0:1200])}" | sort | tail -6
           exit 0
