@@ -8,6 +8,14 @@ import { reportError } from '../../lib/errorReporter';
 interface Props { children: React.ReactNode; fallbackLabel?: string; }
 interface State { hasError: boolean; error: Error | null; }
 
+/** يمسح نسخة التطبيق المحفوظة على الجهاز ويعيد التحميل — عشان اللي ماسك نسخة قديمة فيها خلل يتحدّث لحاله */
+export async function hardReload() {
+  if (typeof window === 'undefined') return;
+  try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch {}
+  try { const rs = await navigator.serviceWorker?.getRegistrations?.(); await Promise.all((rs ?? []).map(r => r.update().catch(() => {}))); } catch {}
+  window.location.reload();
+}
+
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false, error: null };
 
@@ -18,6 +26,13 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, info: ErrorInfo) {
     logger.error('ErrorBoundary', error.message, { stack: info.componentStack?.slice(0, 300) });
     trackError(error, 'ErrorBoundary');
+    // أول مرة يطيح في هذي الجلسة: نجيب أحدث نسخة من السيرفر تلقائياً (مرة وحدة كل دقيقتين عشان ما يدخل في حلقة)
+    try {
+      if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+        const last = Number(sessionStorage.getItem('dtg-heal') || 0);
+        if (Date.now() - last > 120_000) { sessionStorage.setItem('dtg-heal', String(Date.now())); setTimeout(() => { hardReload(); }, 300); }
+      }
+    } catch {}
     reportError(error, 'شاشة توقفت (ErrorBoundary)', { component: (info.componentStack ?? '').split('\n').filter(Boolean)[0]?.trim().slice(0, 80) ?? '' });
   }
 
@@ -39,7 +54,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <Text style={[s.debugText, { marginTop: 8, opacity: 0.7 }]}>{this.state.error.stack?.slice(0, 400)}</Text>
           </ScrollView>
         )}
-        <TouchableOpacity style={s.btn} onPress={this.reset}>
+        <TouchableOpacity style={s.btn} onPress={() => { if (typeof window !== 'undefined' && typeof caches !== 'undefined') hardReload(); else this.reset(); }}>
           <Ionicons name="refresh" size={18} color="#FFF" />
           <Text style={s.btnText}>إعادة المحاولة</Text>
         </TouchableOpacity>

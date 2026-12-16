@@ -9,6 +9,7 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 
 const KEY = 'dtg-snow';
 const EVT = 'dtg-snow-change';
+export const SNOW_EVT = EVT;
 
 /** موسم الثلج: من 1 ديسمبر لين آخر فبراير */
 export function snowSeason(d = new Date()): boolean { const m = d.getMonth(); return m === 11 || m <= 1; }
@@ -33,6 +34,17 @@ export function SnowOverlay() {
     // على الخلفية الفاتحة الأبيض ما يبان، فنخلي الندف أزرق رمادي خفيف
     const hex = /^#([0-9a-f]{6})$/i.exec(bg)?.[1];
     const dark = hex ? (parseInt(hex.slice(0, 2), 16) * 0.299 + parseInt(hex.slice(2, 4), 16) * 0.587 + parseInt(hex.slice(4, 6), 16) * 0.114) < 128 : false;
+    // تراكم الثلج فوق خانة سند (يكبر شوي شوي) + صقيع على زوايا الخانة — مثل جوجل
+    if (!document.getElementById('dtg-snow-css')) {
+      const g = document.createElement('style'); g.id = 'dtg-snow-css';
+      const speck = (x: string, y: string) => `radial-gradient(circle at ${x} ${y}, rgba(235,243,252,.55) 0, rgba(235,243,252,.18) 18px, transparent 46px)`;
+      g.textContent = '@keyframes dtgCap{0%{transform:scaleY(.25);opacity:.6}100%{transform:scaleY(1);opacity:1}}'
+        + '#dtg-snowcap{transform-origin:50% 100%;animation:dtgCap 40s ease-out forwards;filter:drop-shadow(0 1px 1px rgba(70,100,140,.35))}'
+        + `#dtg-frost{background:${speck('0%', '100%')},${speck('100%', '100%')},${speck('100%', '0%')};`
+        + 'mask-image:radial-gradient(circle,#000 0.8px,transparent 1.3px);-webkit-mask-image:radial-gradient(circle,#000 0.8px,transparent 1.3px);'
+        + 'mask-size:5px 5px;-webkit-mask-size:5px 5px;opacity:.9}';
+      document.head.appendChild(g);
+    }
     let host: HTMLDivElement | null = null;
     const draw = () => {
       host?.remove(); host = null;
@@ -41,7 +53,7 @@ export function SnowOverlay() {
       if (!snowEnabled() || still) return;
       host = document.createElement('div');
       host.setAttribute('aria-hidden', 'true');
-      host.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:40;';
+      host.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:66;';
       const style = document.createElement('style');
       style.textContent = '@keyframes dtgSnow{0%{transform:translate3d(0,-12px,0)}100%{transform:translate3d(var(--dx),102vh,0)}}';
       host.appendChild(style);

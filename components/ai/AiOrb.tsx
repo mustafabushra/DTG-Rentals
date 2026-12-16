@@ -20,7 +20,7 @@ import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import { voiceSupported, createSpeaker, listenOnce, sayQuick } from '../../lib/voiceTalk';
 import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
-import { snowEnabled, SNOW_CAP_BG } from '../ui/SnowOverlay';
+import { snowEnabled, setSnowEnabled, SNOW_CAP_BG, SNOW_EVT } from '../ui/SnowOverlay';
 import { playClip, playSequence, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
@@ -243,6 +243,14 @@ export function AiOrb() {
   const speakerRef = useRef<ReturnType<typeof createSpeaker> | null>(null);
   const tapRestartRef = useRef(false);
   const runIdRef = useRef(0);
+  // ثلج الشتاء فوق خانة الكتابة (مثل جوجل) + زر إخفاء
+  const [snowOn, setSnowOn] = useState(() => snowEnabled());
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const f = () => setSnowOn(snowEnabled());
+    window.addEventListener(SNOW_EVT, f);
+    return () => window.removeEventListener(SNOW_EVT, f);
+  }, []);
   const listenStopRef = useRef<(() => void) | null>(null);
   const runVoiceRef = useRef<(() => void) | null>(null);
   const canVoice = Platform.OS === 'web' && voiceSupported();
@@ -734,7 +742,6 @@ export function AiOrb() {
                 <Text style={[s.histEmpty, { color: colors.textMuted }]}>ما عندك محادثات محفوظة للحين. اسأل سند وتنحفظ هنا.</Text>
               ) : chats.map(c => (
                 <View key={c.id} style={[s.histItem, { borderColor: c.id === chatId ? colors.primary : colors.border, backgroundColor: colors.card }]}>
-              {snowEnabled() && <View pointerEvents="none" style={[s.snowCap, { backgroundImage: SNOW_CAP_BG } as any]} />}
                   <TouchableOpacity style={{ flex: 1 }} onPress={() => openChat(c)} accessibilityLabel={`فتح: ${c.title}`}>
                     <Text style={[s.histTitle, { color: colors.text }]} numberOfLines={1}>{c.title}</Text>
                     <Text style={[s.histMeta, { color: colors.textMuted }]}>{chatWhen(c.at)} · {Math.ceil(c.turns.length / 2)} سؤال</Text>
@@ -768,7 +775,6 @@ export function AiOrb() {
                 <View style={s.chipsWrap}>
                   {suggestions.map(q => (
                     <TouchableOpacity key={q} onPress={() => ask(q)} style={[s.chip, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              {snowEnabled() && <View pointerEvents="none" style={[s.snowCap, { backgroundImage: SNOW_CAP_BG } as any]} />}
                       <Text style={[s.chipText, { color: colors.text }]}>{q}</Text>
                     </TouchableOpacity>
                   ))}
@@ -803,7 +809,6 @@ export function AiOrb() {
                   <View style={s.links}>
                     {linksFor(t.text).map(l => (
                       <TouchableOpacity key={l.route} onPress={() => { setOpen(false); router.push(l.route as any); }} style={[s.link, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              {snowEnabled() && <View pointerEvents="none" style={[s.snowCap, { backgroundImage: SNOW_CAP_BG } as any]} />}
                         <Ionicons name={l.icon as any} size={14} color={colors.primary} />
                         <Text style={[s.linkText, { color: colors.primary }]} numberOfLines={1}>{l.label}</Text>
                       </TouchableOpacity>
@@ -868,8 +873,16 @@ export function AiOrb() {
           )}
 
           {!notEnabled && !showHistory && !voiceOn && (
+            <>
+            {snowOn && (
+              <TouchableOpacity onPress={() => { setSnowEnabled(false); setSnowOn(false); }} style={[s.snowChip, { borderColor: colors.border, backgroundColor: colors.card }]} accessibilityLabel="إخفاء الثلج">
+                <Text style={[s.snowChipText, { color: colors.text }]}>إخفاء الثلج</Text>
+                <Ionicons name="close" size={16} color={colors.text} />
+              </TouchableOpacity>
+            )}
             <View style={[s.inputRow, { borderColor: rec === 'recording' ? colors.danger : colors.border, backgroundColor: colors.card }]}>
-              {snowEnabled() && <View pointerEvents="none" style={[s.snowCap, { backgroundImage: SNOW_CAP_BG } as any]} />}
+              {snowOn && <View pointerEvents="none" nativeID="dtg-frost" style={s.frost} />}
+              {snowOn && <View pointerEvents="none" nativeID="dtg-snowcap" style={[s.snowCap, { backgroundImage: SNOW_CAP_BG } as any]} />}
               {rec !== 'idle' ? (
                 <View style={[s.recInfo]}>
                   {rec === 'recording' ? (
@@ -927,6 +940,7 @@ export function AiOrb() {
               </TouchableOpacity>
               )}
             </View>
+            </>
           )}
         </View>
       )}
@@ -986,7 +1000,10 @@ const s = StyleSheet.create({
   actText: { fontSize: 12, fontWeight: '600' },
   notice: { borderRadius: 14, padding: 14, gap: 6 },
   noticeTitle: { fontSize: 15, fontWeight: '700', textAlign: 'right' },
-  snowCap: { position: 'absolute', top: -7, left: 30, right: 30, height: 8, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' } as any,
+  snowCap: { position: 'absolute', top: -9, left: 22, right: 22, height: 11, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' } as any,
+  frost: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 36, overflow: 'hidden' },
+  snowChip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginHorizontal: 20, marginBottom: 14, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1 },
+  snowChipText: { fontSize: 13, fontWeight: '600' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 12, marginTop: 6, paddingVertical: 8, paddingHorizontal: 10, borderWidth: 1, borderRadius: 36 },
   input: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, textAlign: 'right', ...(Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null) },
   send: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
