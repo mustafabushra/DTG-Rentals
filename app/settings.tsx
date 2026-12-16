@@ -1,3 +1,4 @@
+import { snowSeason, snowEnabled, setSnowEnabled } from '../components/ui/SnowOverlay';
 import { roleLabel } from '../utils/roleUtils';
 import { enablePush, disablePush, pushState, localTest } from '../lib/push';
 import { displayLogin } from '../lib/invites';
@@ -43,6 +44,7 @@ export default function SettingsScreen() {
     contracts, payments, tenants, units, properties, isOwner, previewing,
   } = useApp();
 
+  const [snowOn, setSnowOn] = useState(() => snowEnabled());
   const [showReset,        setShowReset]        = useState(false);
   const [calConnected,     setCalConnected]     = useState(false);
   const [calLoading,       setCalLoading]       = useState(false);
@@ -265,6 +267,16 @@ export default function SettingsScreen() {
             );
           })}
         </View>
+
+        {snowSeason() && (
+          <>
+            <SectionHeader title="الشكل" />
+            <Group>
+              <Item icon="snow-outline" label="ثلج الشتاء" sub="ندف خفيفة تنزل على الشاشة في الشتاء" last
+                isSwitch switchVal={snowOn} onSwitch={v => { setSnowEnabled(v); setSnowOn(v); }} />
+            </Group>
+          </>
+        )}
 
         {/* ── الإشعارات ── */}
         <SectionHeader title="نبّهني عن" />

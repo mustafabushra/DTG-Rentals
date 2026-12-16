@@ -12,6 +12,13 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 type Item = { icon: keyof typeof Ionicons.glyphMap; title: string; text: string; cta?: string; action?: 'sanad' | string };
 const RELEASES: { id: string; title: string; items: Item[] }[] = [
   {
+    id: '2026-12-16',
+    title: 'جديد في التطبيق',
+    items: [
+      { icon: 'snow', title: 'ثلج الشتاء', text: 'ندف خفيفة تنزل على الشاشة أيام الشتاء. لو ما تبيها، طفّها من الإعدادات.', cta: 'الإعدادات', action: '/settings' },
+    ],
+  },
+  {
     id: '2026-12-13b',
     title: 'جديد في التطبيق',
     items: [

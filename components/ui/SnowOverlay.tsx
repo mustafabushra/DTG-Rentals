@@ -1,0 +1,63 @@
+/**
+ * ثلج الشتاء: ندف خفيفة تنزل على الشاشة في ديسمبر ويناير وفبراير. شكل بس — ما تمنع أي ضغطة.
+ * تنطفي من الإعدادات ← "ثلج الشتاء" (ينحفظ على الجهاز). ما تشتغل لو الجهاز طالب تقليل الحركة.
+ * كل الشغل داخل useEffect واحد ويرسم خارج React (عنصر في body)، والمكوّن يرجع null دايماً.
+ */
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import { useAppTheme } from '../../hooks/useAppTheme';
+
+const KEY = 'dtg-snow';
+const EVT = 'dtg-snow-change';
+
+/** موسم الثلج: من 1 ديسمبر لين آخر فبراير */
+export function snowSeason(d = new Date()): boolean { const m = d.getMonth(); return m === 11 || m <= 1; }
+export function snowEnabled(): boolean {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || !snowSeason()) return false;
+  try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; }
+}
+export function setSnowEnabled(on: boolean) {
+  try { localStorage.setItem(KEY, on ? 'on' : 'off'); window.dispatchEvent(new Event(EVT)); } catch { /* تخزين مقفول */ }
+}
+
+/** حافة ثلج فوق خانة الكتابة (صورة SVG كخلفية) */
+export const SNOW_CAP_BG = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 10" preserveAspectRatio="none"><path d="M0 10 Q6 6 14 7 T32 5 Q40 2 50 5 T72 6 Q84 3 96 6 T120 4 Q132 1 142 5 T166 6 Q178 3 190 6 T214 5 Q226 3 240 10 Z" fill="#f4f8fd"/></svg>'
+)}")`;
+
+export function SnowOverlay() {
+  const { colors } = useAppTheme();
+  const bg = String(colors.background || '#ffffff');
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    // على الخلفية الفاتحة الأبيض ما يبان، فنخلي الندف أزرق رمادي خفيف
+    const hex = /^#([0-9a-f]{6})$/i.exec(bg)?.[1];
+    const dark = hex ? (parseInt(hex.slice(0, 2), 16) * 0.299 + parseInt(hex.slice(2, 4), 16) * 0.587 + parseInt(hex.slice(4, 6), 16) * 0.114) < 128 : false;
+    let host: HTMLDivElement | null = null;
+    const draw = () => {
+      host?.remove(); host = null;
+      let still = false;
+      try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
+      if (!snowEnabled() || still) return;
+      host = document.createElement('div');
+      host.setAttribute('aria-hidden', 'true');
+      host.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:40;';
+      const style = document.createElement('style');
+      style.textContent = '@keyframes dtgSnow{0%{transform:translate3d(0,-12px,0)}100%{transform:translate3d(var(--dx),102vh,0)}}';
+      host.appendChild(style);
+      for (let i = 0; i < 26; i++) {
+        const f = document.createElement('span');
+        const size = 2 + Math.random() * 3.5, dur = 10 + Math.random() * 10;
+        f.style.cssText = `position:absolute;top:0;left:${(Math.random() * 100).toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;border-radius:50%;`
+          + `background:${dark ? '#ffffff' : '#9fb6d3'};opacity:${(0.35 + Math.random() * 0.45).toFixed(2)};`
+          + `--dx:${(Math.random() * 60 - 30).toFixed(0)}px;animation:dtgSnow ${dur.toFixed(1)}s linear ${(-Math.random() * dur).toFixed(1)}s infinite;will-change:transform;`;
+        host.appendChild(f);
+      }
+      document.body.appendChild(host);
+    };
+    draw();
+    window.addEventListener(EVT, draw);
+    return () => { window.removeEventListener(EVT, draw); host?.remove(); };
+  }, [bg]);
+  return null;
+}

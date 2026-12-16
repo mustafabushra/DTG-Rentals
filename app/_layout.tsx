@@ -1,4 +1,5 @@
 import { WhatsNew } from '../components/ui/WhatsNew';
+import { SnowOverlay } from '../components/ui/SnowOverlay';
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -127,6 +128,7 @@ function StackContent() {
           <View style={{ flex: 1 }}><NoticeBanner topInset={false} />{stack}</View>
           <AiOrb />
           <WhatsNew />
+          <SnowOverlay />
         </View>
       );
     }
@@ -143,6 +145,7 @@ function StackContent() {
         <WebBottomBar />
         <AiOrb />
         <WhatsNew />
+          <SnowOverlay />
         <WebDrawer />
       </View>
     );
