@@ -20,7 +20,7 @@ import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import { voiceSupported, createSpeaker, listenOnce, sayQuick } from '../../lib/voiceTalk';
 import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
-import { playClip, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
+import { playClip, playSequence, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
@@ -340,7 +340,7 @@ export function AiOrb() {
   turnsRef.current = turns;
   chatIdRef.current = chatId;
   busyRef.current = busy;
-  const ask = async (q0: string, opts?: { onSpeech?: (full: string, clip?: string) => void }): Promise<string | null> => {
+  const ask = async (q0: string, opts?: { onSpeech?: (full: string, clip?: string, say?: string[]) => void }): Promise<string | null> => {
     const q = q0.trim();
     if (!q || busyRef.current) return null;
     busyRef.current = true;
@@ -350,11 +350,11 @@ export function AiOrb() {
     recordQuestion(uid, q);
     // ── العقل السريع: الأسئلة اليومية تنجاوب من بيانات التطبيق مباشرة (بدون نت ولا انتظار) ──
     let quick: string | null = null;
-    let quickClip: string | undefined;
+    let quickClip: string | undefined; let quickSay: string[] | undefined;
     try {
       const ia = instantAnswer(q, { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
         { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME });
-      quick = ia?.text ?? null; quickClip = ia?.voice;
+      quick = ia?.text ?? null; quickClip = ia?.voice; quickSay = ia?.say;
     } catch { quick = null; }
     if (quick) {
       const all: ChatTurn[] = [...history, { role: 'user', text: q }, { role: 'model', text: quick }];
@@ -368,7 +368,7 @@ export function AiOrb() {
       turnsRef.current = all;
       chatIdRef.current = id;
       busyRef.current = false;
-      opts?.onSpeech?.(quick, quickClip);
+      opts?.onSpeech?.(quick, quickClip, quickSay);
       scrollEnd();
       return quick;
     }
@@ -469,18 +469,19 @@ export function AiOrb() {
       // يصبّرك مثل ChatGPT: يقول كلمة انتظار على طول، ولو طوّل يقول ثانية
       // ── العربي: صوت سند المسجّل — يقول الخلاصة، والأرقام والأسماء مكتوبة تحت الكرة ──
       if (voiceLangRef.current !== 'en') {
-        let firstA = true; let clip: SanadClip = 'show_answer';
+        let firstA = true; let clip: SanadClip = 'show_answer'; let sayA: string[] | undefined;
         let waitP: Promise<unknown> = Promise.resolve();
         const fillA = setTimeout(() => { if (firstA && voiceOnRef.current) waitP = playClip(Math.random() < 0.5 ? 'let_me_see' : 'one_second'); }, 1000);
         const markA = () => { if (firstA) { firstA = false; setVoiceLag((Date.now() - t0) / 1000); setVoiceState('speaking'); } };
-        const ansA = await ask(q, { onSpeech: (full, c) => { markA(); setVoiceAnswer(full); if (c) clip = c as SanadClip; } });
+        const ansA = await ask(q, { onSpeech: (full, c, sy) => { markA(); setVoiceAnswer(full); if (c) clip = c as SanadClip; sayA = sy; } });
         clearTimeout(fillA);
         if (ansA) setVoiceAnswer(ansA);
         if (!voiceOnRef.current) return;
         markA();
         await waitP;
         if (!voiceOnRef.current) return;
-        await playClip(ansA ? clip : 'not_understood');
+        // الجواب منطوق بأرقامه لو قدرنا نركّبه، وإلا الجملة الجاهزة
+        if (!(ansA && sayA && await playSequence(sayA))) { if (voiceOnRef.current) await playClip(ansA ? clip : 'not_understood'); }
         continue;
       }
       const FILLERS = voiceLangRef.current === 'en' ? ['One moment, let me check.', 'Just a second.'] : ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
@@ -536,10 +537,10 @@ export function AiOrb() {
   const askAloud = async (q: string) => {
     speakerRef.current?.stop();
     if (voiceLangRef.current !== 'en') {
-      let clip: SanadClip = 'show_answer';
+      let clip: SanadClip = 'show_answer'; let sayA: string[] | undefined;
       setSpeaking(true);
-      const ansA = await ask(q, { onSpeech: (_f, c) => { if (c) clip = c as SanadClip; } });
-      if (ansA) await playClip(clip);
+      const ansA = await ask(q, { onSpeech: (_f, c, sy) => { if (c) clip = c as SanadClip; sayA = sy; } });
+      if (ansA && !(sayA && await playSequence(sayA))) await playClip(clip);
       setSpeaking(false);
       return;
     }

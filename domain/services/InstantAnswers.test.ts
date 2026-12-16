@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { numTokens } from './InstantAnswers';
 import { instantAnswer, norm } from './InstantAnswers';
 
 const TODAY = '2026-12-16';
@@ -70,5 +71,19 @@ describe('InstantAnswers', () => {
   });
   it('سؤال غريب يروح للنموذج', () => {
     expect(ask('اكتب لي رسالة اعتذار للمستأجر عن انقطاع الماء')).toBeNull();
+  });
+});
+
+describe('numTokens — نطق الأرقام', () => {
+  const t = (n: number) => numTokens(n)!.map(x => x.replace('numbers/', '').replace('words/and', 'و')).join(' ');
+  it('آحاد وعشرات ومئات', () => {
+    expect(t(0)).toBe('0'); expect(t(7)).toBe('7'); expect(t(15)).toBe('15'); expect(t(40)).toBe('40');
+    expect(t(25)).toBe('5 و 20'); expect(t(350)).toBe('300 و 50'); expect(t(999)).toBe('900 و 9 و 90');
+  });
+  it('ألوف وملايين', () => {
+    expect(t(1000)).toBe('1000'); expect(t(2000)).toBe('2000'); expect(t(3000)).toBe('3 thousands');
+    expect(t(45300)).toBe('5 و 40 1000 و 300'); expect(t(11000)).toBe('11 1000');
+    expect(t(1250000)).toBe('1000000 و 200 و 50 1000'); expect(t(3000000)).toBe('3 millions');
+    expect(numTokens(2e9)).toBeNull();
   });
 });
