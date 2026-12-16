@@ -20,6 +20,7 @@ import { askAI, transcribeAudio } from '../../lib/aiEngine';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import { voiceSupported, createSpeaker, listenOnce, sayQuick } from '../../lib/voiceTalk';
 import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
+import { playClip, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
@@ -339,7 +340,7 @@ export function AiOrb() {
   turnsRef.current = turns;
   chatIdRef.current = chatId;
   busyRef.current = busy;
-  const ask = async (q0: string, opts?: { onSpeech?: (full: string) => void }): Promise<string | null> => {
+  const ask = async (q0: string, opts?: { onSpeech?: (full: string, clip?: string) => void }): Promise<string | null> => {
     const q = q0.trim();
     if (!q || busyRef.current) return null;
     busyRef.current = true;
@@ -349,9 +350,11 @@ export function AiOrb() {
     recordQuestion(uid, q);
     // ── العقل السريع: الأسئلة اليومية تنجاوب من بيانات التطبيق مباشرة (بدون نت ولا انتظار) ──
     let quick: string | null = null;
+    let quickClip: string | undefined;
     try {
-      quick = instantAnswer(q, { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
-        { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME })?.text ?? null;
+      const ia = instantAnswer(q, { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
+        { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME });
+      quick = ia?.text ?? null; quickClip = ia?.voice;
     } catch { quick = null; }
     if (quick) {
       const all: ChatTurn[] = [...history, { role: 'user', text: q }, { role: 'model', text: quick }];
@@ -365,7 +368,7 @@ export function AiOrb() {
       turnsRef.current = all;
       chatIdRef.current = id;
       busyRef.current = false;
-      opts?.onSpeech?.(quick);
+      opts?.onSpeech?.(quick, quickClip);
       scrollEnd();
       return quick;
     }
@@ -428,12 +431,13 @@ export function AiOrb() {
     voiceOnRef.current = false;
     setVoiceOn(false); setVoiceState('listening');
     listenStopRef.current?.(); listenStopRef.current = null;
+    stopClip();
     speakerRef.current?.stop(); speakerRef.current = null;
     try { window.speechSynthesis.cancel(); } catch {}
   };
   const interruptVoice = () => {
     // ضغطة على الكرة وهو يتكلم = قاطعه وخله يسمعك
-    if (voiceState === 'speaking') speakerRef.current?.stop();
+    if (voiceState === 'speaking') { stopClip(); speakerRef.current?.stop(); }
     else if (voiceState === 'paused') runVoiceRef.current?.();
   };
   const runVoice = async () => {
@@ -463,6 +467,22 @@ export function AiOrb() {
       setVoiceState('thinking'); setVoiceLive(q); setVoiceLag(null); setVoiceAnswer('');
       const t0 = Date.now();
       // يصبّرك مثل ChatGPT: يقول كلمة انتظار على طول، ولو طوّل يقول ثانية
+      // ── العربي: صوت سند المسجّل — يقول الخلاصة، والأرقام والأسماء مكتوبة تحت الكرة ──
+      if (voiceLangRef.current !== 'en') {
+        let firstA = true; let clip: SanadClip = 'show_answer';
+        let waitP: Promise<unknown> = Promise.resolve();
+        const fillA = setTimeout(() => { if (firstA && voiceOnRef.current) waitP = playClip(Math.random() < 0.5 ? 'let_me_see' : 'one_second'); }, 1000);
+        const markA = () => { if (firstA) { firstA = false; setVoiceLag((Date.now() - t0) / 1000); setVoiceState('speaking'); } };
+        const ansA = await ask(q, { onSpeech: (full, c) => { markA(); setVoiceAnswer(full); if (c) clip = c as SanadClip; } });
+        clearTimeout(fillA);
+        if (ansA) setVoiceAnswer(ansA);
+        if (!voiceOnRef.current) return;
+        markA();
+        await waitP;
+        if (!voiceOnRef.current) return;
+        await playClip(ansA ? clip : 'not_understood');
+        continue;
+      }
       const FILLERS = voiceLangRef.current === 'en' ? ['One moment, let me check.', 'Just a second.'] : ['لحظة، خلني أشوف', 'ثانية بس', 'خلني أتأكد لك'];
       // كلمة الانتظار تنقال بس لو الجواب ما جا خلال ثانية (الأجوبة الفورية ما تحتاجها)
       let fillerP: Promise<void> = Promise.resolve();
@@ -499,6 +519,13 @@ export function AiOrb() {
     // الآيفون يسمح بالصوت بس من ضغطة — نفتح الصوتين (جوجل والجوال) هنا مباشرة
     // مهم: أول نطق لازم يطلع من الضغطة نفسها مباشرة (بدون أي انتظار قبله)، وإلا الآيفون يسكّته
     unlockAudio();
+    if (voiceLangRef.current !== 'en') {
+      // الترحيب بصوت سند المسجّل، ومن الضغطة نفسها عشان الآيفون يفتح الصوت لباقي المحادثة
+      preloadClips();
+      await playClip('greeting');
+      if (voiceOnRef.current) runVoice();
+      return;
+    }
     // (بدون cancel قبل النطق: في الآيفون cancel ثم speak مباشرة يبلع الجملة ويطلع ساكت)
     await sayQuick(voiceLangRef.current === 'en' ? `Hi${firstName ? ' ' + firstName : ''}, go ahead.` : (firstName ? `هلا ${firstName}، تفضّل` : 'هلا، تفضّل'));
     if (voiceOnRef.current) runVoice();
@@ -508,18 +535,27 @@ export function AiOrb() {
   // سؤال بالمايك ⇒ سند يرد كتابة وبصوت (اللي يسأل بصوته يتوقع يسمع الرد)
   const askAloud = async (q: string) => {
     speakerRef.current?.stop();
+    if (voiceLangRef.current !== 'en') {
+      let clip: SanadClip = 'show_answer';
+      setSpeaking(true);
+      const ansA = await ask(q, { onSpeech: (_f, c) => { if (c) clip = c as SanadClip; } });
+      if (ansA) await playClip(clip);
+      setSpeaking(false);
+      return;
+    }
     const sp = createSpeaker(synthesize, playAudio); speakerRef.current = sp;
     setSpeaking(true);
     const ans = await ask(q, { onSpeech: full => sp.feed(full) });
     if (ans) { sp.finish(ans); await sp.done(); } else sp.stop();
     if (speakerRef.current === sp) { speakerRef.current = null; setSpeaking(false); }
   };
-  const stopSpeaking = () => { speakerRef.current?.stop(); speakerRef.current = null; setSpeaking(false); };
+  const stopSpeaking = () => { stopClip(); speakerRef.current?.stop(); speakerRef.current = null; setSpeaking(false); };
   const startRec = async () => {
     if (rec !== 'idle' || busy) return;
     setError(null); setLiveText('');
     // نفتح الصوت من الضغطة نفسها عشان الآيفون يسمح لسند يتكلم لما يوصل الرد
     stopSpeaking();
+    if (voiceLangRef.current !== 'en') unlockClips();
     try { unlockAudio(); const u0 = new SpeechSynthesisUtterance(' '); u0.volume = 0; u0.lang = 'ar-SA'; window.speechSynthesis.speak(u0); } catch {}
     const SR = typeof window !== 'undefined' ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
     if (SR && nativeOkRef.current) {

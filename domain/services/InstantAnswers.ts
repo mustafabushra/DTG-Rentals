@@ -23,7 +23,7 @@ export interface InstantData {
   bookings?: Booking[];
 }
 export interface InstantOptions { today?: string; userName?: string; defaultCurrency?: string; assistantName?: string }
-export interface InstantAnswer { intent: string; text: string }
+export interface InstantAnswer { intent: string; /** الجملة المسجّلة اللي تنقال مع الجواب في المحادثة الصوتية */ voice?: string; text: string }
 
 const CUR: Record<string, string> = { SAR: 'ريال', AED: 'درهم', EGP: 'جنيه', USD: 'دولار' };
 const curName = (c?: string) => CUR[c || ''] || c || 'ريال';
@@ -70,13 +70,13 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
   const hasTopic = has(n, 'متاخر', 'شيك', 'عقد', 'عقود', 'دفع', 'حصل', 'تحصيل', 'شاغر', 'فاضي', 'عقار', 'وحد', 'مستاجر', 'ايجار', 'دخل', 'كم');
   if (!hasTopic && words <= 6) {
     if (has(n, 'مين انت', 'من انت', 'ايش اسمك', 'وش اسمك', 'عرف نفسك', 'ايش تسوي', 'وش تسوي', 'ايش تقدر', 'وش تقدر', 'كيف تساعد'))
-      return { intent: 'about', text: `أنا ${opts.assistantName || 'سند'}، مساعدك في التطبيق. اسألني عن المتأخرين، والشيكات، وتحصيل الشهر، والوحدات الشاغرة، والعقود اللي قربت تنتهي، أو عن أي مستأجر باسمه.` };
+      return { intent: 'about', voice: 'greeting', text: `أنا ${opts.assistantName || 'سند'}، مساعدك في التطبيق. اسألني عن المتأخرين، والشيكات، وتحصيل الشهر، والوحدات الشاغرة، والعقود اللي قربت تنتهي، أو عن أي مستأجر باسمه.` };
     if (has(n, 'شكرا', 'مشكور', 'يعطيك العافيه', 'تسلم', 'الله يعافيك', 'ما قصرت'))
-      return { intent: 'thanks', text: `العفو ${hi}، حاضر في أي وقت.`.replace('  ', ' ') };
+      return { intent: 'thanks', voice: 'welcome', text: `العفو ${hi}، حاضر في أي وقت.`.replace('  ', ' ') };
     if (has(n, 'كيف حالك', 'كيفك', 'شلونك', 'اخبارك', 'كيف الحال'))
-      return { intent: 'howareyou', text: `بخير الحمد لله ${hi}. وش تبي تعرف اليوم؟`.replace('  ', ' ') };
+      return { intent: 'howareyou', voice: 'fine', text: `بخير الحمد لله ${hi}. وش تبي تعرف اليوم؟`.replace('  ', ' ') };
     if (has(n, 'هلا', 'مرحبا', 'السلام عليكم', 'سلام', 'اهلا', 'صباح', 'مساء', 'تسمعني', 'موجود'))
-      return { intent: 'greet', text: `${has(n, 'السلام عليكم') ? 'وعليكم السلام' : 'هلا'} ${hi}، معك. تبي المتأخرين، الشيكات، ولا تحصيل الشهر؟`.replace('  ', ' ') };
+      return { intent: 'greet', voice: has(n, 'السلام عليكم') ? 'salam_reply' : 'greeting', text: `${has(n, 'السلام عليكم') ? 'وعليكم السلام' : 'هلا'} ${hi}، معك. تبي المتأخرين، الشيكات، ولا تحصيل الشهر؟`.replace('  ', ' ') };
   }
 
   // ── مستأجر بالاسم ("وش وضع هاكان"، "كم باقي على فامكو") ──
@@ -104,7 +104,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
       lines.push(`عليه ${plural(overdue.length, 'دفعة متأخرة', 'دفعتين متأخرات', 'دفعات متأخرة', 'دفعة متأخرة')} بمبلغ ${sumByCur(overdue, x => x.amount, x => x.currency, def)}، أقدمها من ${dateAr(oldest.dueDate)}.`);
     } else lines.push('ما عليه شي متأخر.');
     if (next) lines.push(`دفعته الجاية ${sumByCur([next], x => x.amount, x => x.currency, def)} في ${dateAr(next.dueDate)}.`);
-    return { intent: 'tenant', text: lines.join('\n') };
+    return { intent: 'tenant', voice: 'show_tenant', text: lines.join('\n') };
   }
 
   // ── الشيكات ──
@@ -121,18 +121,18 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     } else lines.push('ما فيه شيكات لازم تتودع اليوم.');
     if (week.length) lines.push(`وخلال الأسبوع ${plural(week.length, 'شيك واحد', 'شيكين', 'شيكات', 'شيك')} بمبلغ ${sumByCur(week, r => r.amount, r => r.currency, def)}.`);
     if (bounced.length) lines.push(`وانتبه: ${plural(bounced.length, 'شيك مرتد واحد', 'شيكين مرتدين', 'شيكات مرتدة', 'شيك مرتد')} (${bounced.slice(0, 3).map(r => r.tenantName).join('، ')}).`);
-    return { intent: 'cheques', text: lines.join('\n') };
+    return { intent: 'cheques', voice: 'show_cheques', text: lines.join('\n') };
   }
 
   // ── المتأخرات ──
   if (has(n, 'متاخر', 'ما دفع', 'مادفع', 'ما سدد', 'ماسدد', 'تاخير', 'المديون', 'مطلوب منهم', 'لم يدفع')) {
     const rows = CollectionService.buildRows({ payments, contracts, tenants, units, properties }, { today, upcomingDays: 0 })
       .filter(r => r.maxDaysOverdue > 0).sort((a, b) => b.maxDaysOverdue - a.maxDaysOverdue);
-    if (!rows.length) return { intent: 'overdue', text: `ما فيه أي متأخرات ${hi}، الكل مسدد لين اليوم.`.replace('  ', ' ') };
+    if (!rows.length) return { intent: 'overdue', voice: 'no_overdue', text: `ما فيه أي متأخرات ${hi}، الكل مسدد لين اليوم.`.replace('  ', ' ') };
     const lines = [`فيه ${plural(rows.length, 'مستأجر واحد متأخر', 'مستأجرين متأخرين', 'مستأجرين متأخرين', 'مستأجر متأخر')} بمبلغ ${sumByCur(rows, r => r.totalDue, r => r.currency, def)}:`];
     rows.slice(0, 6).forEach(r => lines.push(`- ${r.tenantName} (${r.propertyName} وحدة ${r.unitNumber}): ${money(r.totalDue)} ${curName(r.currency || def)}، متأخر ${r.maxDaysOverdue} يوم`));
     if (rows.length > 6) lines.push(`والباقي ${rows.length - 6} تلقاهم في صفحة التحصيل.`);
-    return { intent: 'overdue', text: lines.join('\n') };
+    return { intent: 'overdue', voice: 'show_overdue', text: lines.join('\n') };
   }
 
   // ── العقود اللي تنتهي / التجديد ──
@@ -140,14 +140,14 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     const rows = RenewalService.buildRows({ contracts, tenants, units, properties }, { today, windowDays: 60 });
     const soon = rows.filter(r => r.daysLeft >= 0).sort((a, b) => a.daysLeft - b.daysLeft);
     const expired = rows.filter(r => r.daysLeft < 0);
-    if (!soon.length && !expired.length) return { intent: 'renewals', text: 'ما فيه عقود تنتهي خلال الشهرين الجايين.' };
+    if (!soon.length && !expired.length) return { intent: 'renewals', voice: 'no_contracts_ending', text: 'ما فيه عقود تنتهي خلال الشهرين الجايين.' };
     const lines: string[] = [];
     if (soon.length) {
       lines.push(`${plural(soon.length, 'عقد واحد ينتهي', 'عقدين ينتهون', 'عقود تنتهي', 'عقد ينتهي')} خلال 60 يوم:`);
       soon.slice(0, 6).forEach(r => lines.push(`- ${r.tenantName} (${r.propertyName} وحدة ${r.unitNumber}): ينتهي ${dateAr(r.endDate)}، باقي ${r.daysLeft} يوم`));
     }
     if (expired.length) lines.push(`وفيه ${plural(expired.length, 'عقد واحد خلص تاريخه', 'عقدين خلص تاريخهم', 'عقود خلص تاريخها', 'عقد خلص تاريخه')} ويحتاج قرار (تجديد أو إغلاق).`);
-    return { intent: 'renewals', text: lines.join('\n') };
+    return { intent: 'renewals', voice: 'show_contracts_ending', text: lines.join('\n') };
   }
 
   // ── تحصيل الشهر / الدخل ──
@@ -165,7 +165,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     const lines = [`تحصيل ${label}: ${sumByCur(paid, p => p.amount, p => p.currency, def)} من ${plural(paid.length, 'دفعة وحدة', 'دفعتين', 'دفعات', 'دفعة')}.`];
     if (dueUnpaid.length) lines.push(`وباقي من مستحقات ${label} ${sumByCur(dueUnpaid, p => p.amount, p => p.currency, def)} (${plural(dueUnpaid.length, 'دفعة', 'دفعتين', 'دفعات', 'دفعة')}).`);
     else if (dueIn.length) lines.push(`وكل مستحقات ${label} انحصّلت.`);
-    return { intent: 'collected', text: lines.join('\n') };
+    return { intent: 'collected', voice: year ? 'show_collection_year' : lastMonth ? 'show_collection_last_month' : 'show_collection_month', text: lines.join('\n') };
   }
 
   // ── الدفعات المستحقة / الجاية ──
@@ -180,7 +180,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     const lines = [`${plural(rows.length, 'دفعة وحدة مستحقة', 'دفعتين مستحقات', 'دفعات مستحقة', 'دفعة مستحقة')} ${label} بمبلغ ${sumByCur(rows, p => p.amount, p => p.currency, def)}:`];
     rows.slice(0, 6).forEach(p => lines.push(`- ${tn(p.contractId)}: ${money(p.amount)} ${curName(p.currency || def)} في ${dateAr(p.dueDate)}`));
     if (rows.length > 6) lines.push(`و${rows.length - 6} غيرها في صفحة الدفعات.`);
-    return { intent: 'due', text: lines.join('\n') };
+    return { intent: 'due', voice: 'show_payments_due', text: lines.join('\n') };
   }
 
   // ── الإشغال والوحدات الشاغرة ──
@@ -194,20 +194,20 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
       vacant.slice(0, 8).forEach(u => lines.push(`- ${properties.find(p => p.id === u.propertyId)?.name ?? '—'} وحدة ${u.number}`));
       if (vacant.length > 8) lines.push(`و${vacant.length - 8} غيرها.`);
     }
-    return { intent: 'occupancy', text: lines.join('\n') };
+    return { intent: 'occupancy', voice: 'show_vacant', text: lines.join('\n') };
   }
 
   // ── أعداد ──
   if (has(n, 'كم', 'عدد')) {
     if (has(n, 'عقار', 'عماره', 'عماير', 'مبني', 'مباني'))
-      return { intent: 'count', text: `عندنا **${properties.length}** عقار فيها **${units.length}** وحدة: ${units.filter(u => !!u.currentContractId).length} مؤجرة و${units.filter(u => !u.currentContractId).length} شاغرة.` };
+      return { intent: 'count', voice: 'show_counts', text: `عندنا **${properties.length}** عقار فيها **${units.length}** وحدة: ${units.filter(u => !!u.currentContractId).length} مؤجرة و${units.filter(u => !u.currentContractId).length} شاغرة.` };
     if (has(n, 'وحد', 'شقه', 'شقق'))
-      return { intent: 'count', text: `عندنا **${units.length}** وحدة: ${units.filter(u => !!u.currentContractId).length} مؤجرة و${units.filter(u => !u.currentContractId).length} شاغرة.` };
+      return { intent: 'count', voice: 'show_counts', text: `عندنا **${units.length}** وحدة: ${units.filter(u => !!u.currentContractId).length} مؤجرة و${units.filter(u => !u.currentContractId).length} شاغرة.` };
     if (has(n, 'مستاجر'))
-      return { intent: 'count', text: `عندنا **${new Set(contracts.filter(c => c.status === 'active').map(c => c.tenantId)).size}** مستأجر حالي، و${tenants.length} مع السابقين.` };
+      return { intent: 'count', voice: 'show_counts', text: `عندنا **${new Set(contracts.filter(c => c.status === 'active').map(c => c.tenantId)).size}** مستأجر حالي، و${tenants.length} مع السابقين.` };
     if (has(n, 'عقد', 'عقود')) {
       const act = contracts.filter(c => c.status === 'active');
-      return { intent: 'count', text: `عندنا **${act.length}** عقد ساري، ومجموع قيمها السنوية ${sumByCur(act, c => c.annualValue, c => (c as any).currency, def)}.` };
+      return { intent: 'count', voice: 'show_counts', text: `عندنا **${act.length}** عقد ساري، ومجموع قيمها السنوية ${sumByCur(act, c => c.annualValue, c => (c as any).currency, def)}.` };
     }
   }
 
@@ -222,7 +222,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     lines.push(chq.length ? `- شيكات لازم تتودع: ${chq.length}` : '- ما فيه شيكات للإيداع اليوم');
     lines.push(ren.length ? `- عقود تنتهي خلال 30 يوم: ${ren.length}` : '- ما فيه عقود تنتهي هالشهر');
     lines.push(`- الوحدات الشاغرة: ${vac} من ${units.length}`);
-    return { intent: 'summary', text: lines.join('\n') };
+    return { intent: 'summary', voice: 'show_today', text: lines.join('\n') };
   }
 
   return null;
