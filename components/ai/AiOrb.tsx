@@ -240,6 +240,7 @@ export function AiOrb() {
   voiceLangRef.current = voiceLang;
   const voiceOnRef = useRef(false);
   const speakerRef = useRef<ReturnType<typeof createSpeaker> | null>(null);
+  const tapRestartRef = useRef(false);
   const listenStopRef = useRef<(() => void) | null>(null);
   const runVoiceRef = useRef<(() => void) | null>(null);
   const canVoice = Platform.OS === 'web' && voiceSupported();
@@ -437,7 +438,6 @@ export function AiOrb() {
     speakerRef.current?.stop(); speakerRef.current = null;
     try { window.speechSynthesis.cancel(); } catch {}
   };
-  const tapRestartRef = useRef(false);
   const interruptVoice = () => {
     // ضغطة على الكرة وهو يتكلم = قاطعه وخله يسمعك
     if (voiceState === 'speaking') { stopClip(); speakerRef.current?.stop(); }
