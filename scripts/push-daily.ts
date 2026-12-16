@@ -107,6 +107,27 @@ async function main() {
 
     const subs = await list(`orgs/${org}`, 'pushSubs');
     if (!subs.length) continue;
+
+    // ── رسائل المدير (من صفحة "رسالة لكل المستخدمين"): تنرسل لكل المشتركين، كل 5 دقائق ──
+    if (SLOT === 'outbox') {
+      const pending = (await list(`orgs/${org}`, 'pushOutbox')).filter(m => !m.sent && m.body);
+      for (const m of pending) {
+        // نعلّمها مرسلة أول — عشان لو تكرر التشغيل ما تنرسل مرتين
+        await setDoc(`orgs/${org}/pushOutbox/${m.id}`, { sent: true, sentAt: new Date().toISOString() });
+        let n = 0;
+        for (const s of subs) {
+          if (!s.sub?.endpoint) continue;
+          try {
+            await webpush.sendNotification(s.sub, JSON.stringify({ title: m.title || 'DTG Rentals', body: m.body, url: m.url || '/', tag: `dtg-msg-${m.id}` }), { TTL: 24 * 3600, urgency: 'high' });
+            n++; sent++;
+          } catch (e: any) {
+            if (e?.statusCode === 404 || e?.statusCode === 410) { await delDoc(`orgs/${org}/pushSubs/${s.id}`); removed++; }
+          }
+        }
+        await setDoc(`orgs/${org}/pushOutbox/${m.id}`, { delivered: n });
+      }
+      continue;
+    }
     const [payments, contracts, tenants, units, properties] = await Promise.all(
       ['payments', 'contracts', 'tenants', 'units', 'properties'].map(c => list(`orgs/${org}`, c)));
     const tenantName = (id: string) => tenants.find(t => t.id === id)?.name || 'مستأجر';

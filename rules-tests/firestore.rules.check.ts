@@ -217,3 +217,10 @@ describe('اشتراكات الإشعارات', () => {
     await assertFails(getDoc(d('admin', 'pushSubs', 's1')));
   });
 });
+
+describe('رسائل الإشعارات', () => {
+  it('المدير بس يرسل إشعار للكل', async () => {
+    await assertSucceeds(setDoc(d('admin', 'pushOutbox', 'm1'), { title: 'x', body: 'y', sent: false }));
+    await assertFails(setDoc(d('ownerA', 'pushOutbox', 'm2'), { title: 'x', body: 'y', sent: false }));
+  });
+});

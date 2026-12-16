@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: '0 6 * * *'
     - cron: '0 13 * * *'
+    # رسائل المدير للمستخدمين: فحص كل 5 دقائق (المستودع عام، فدقائق GitHub مجانية بلا حد)
+    - cron: '*/5 * * * *'
   # بعد أي تعديل على السكربت: يرسل «إشعار تجريبي» للمشتركين (عشان نتأكد إن الإرسال شغال)
   push:
     branches: [main]
@@ -25,7 +27,7 @@ jobs:
       - name: Send
         env:
           RT: ${{ secrets.FIREBASE_TOKEN }}
-          SLOT: ${{ github.event_name == 'push' && 'test' || github.event.inputs.slot }}
+          SLOT: ${{ github.event_name == 'push' && 'outbox' || github.event.schedule == '*/5 * * * *' && 'outbox' || github.event.schedule == '0 6 * * *' && 'morning' || github.event.schedule == '0 13 * * *' && 'afternoon' || github.event.inputs.slot }}
           DRY: ${{ github.event.inputs.dry }}
           NODE_PATH: /tmp/pd/node_modules
         run: |

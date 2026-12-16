@@ -96,7 +96,7 @@ service cloud.firestore {
     // سجل التدقيق — فتُبطل قاعدته الخاصة التي تقصر التعديل على المدير الأعلى.
     // وسجل تدقيق قابل للتعديل = لا سجل تدقيق.
     function isProtectedCol(col) {
-      return col in ['auditLogs', 'managedUsers', 'errorLogs', 'aiChats', 'pushSubs'];
+      return col in ['auditLogs', 'managedUsers', 'errorLogs', 'aiChats', 'pushSubs', 'pushOutbox'];
     }
 
     function isSecretDoc(col, docId) {
@@ -259,6 +259,11 @@ service cloud.firestore {
         && request.resource.data.message is string && request.resource.data.message.size() <= 600
         && request.resource.data.keys().size() <= 16;
       allow update: if false;
+    }
+
+    // ── رسائل المدير اللي تنرسل إشعارات جوال (يرسلها GitHub كل 5 دقائق): المدير بس يكتب ويقرأ ──
+    match /orgs/{orgId}/pushOutbox/{msgId} {
+      allow read, create: if isAdmin() && isSameOrg(orgId);
     }
 
     // ── اشتراكات إشعارات الجوال: كل مستخدم يدير اشتراك جهازه بس (الإرسال من GitHub بصلاحية المشروع) ──

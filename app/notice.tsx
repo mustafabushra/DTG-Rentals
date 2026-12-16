@@ -2,6 +2,7 @@
  * المدير يكتب رسالة تطلع لكل المستخدمين (مثلاً وقت التحديثات)، ويشغّلها ويطفّيها.
  */
 import React, { useState } from 'react';
+import { setOne, getActiveOrgId } from '../lib/firestoreService';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Switch } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp } from '../context/AppProvider';
@@ -22,6 +23,18 @@ export default function NoticeScreen() {
   const [tone, setTone] = useState<'info' | 'warning'>(cur.tone ?? 'info');
   const [enabled, setEnabled] = useState<boolean>(!!cur.enabled);
   const [saved, setSaved] = useState(false);
+  // إرسالها كإشعار على الجوال بعد (توصل خلال 5 إلى 10 دقائق للي مفعّلين الإشعارات)
+  const [asPush, setAsPush] = useState(true);
+  const [pushMsg, setPushMsg] = useState('');
+  const sendPush = async () => {
+    const body = text.trim();
+    if (!body) return;
+    try {
+      const id = `m${Date.now().toString(36)}`;
+      await setOne(getActiveOrgId(), 'pushOutbox', id, { title: 'DTG Rentals', body: body.slice(0, 300), url: '/', sent: false, createdAt: new Date().toISOString() } as any);
+      setPushMsg('الإشعار في الطريق — يوصل جوالاتهم خلال 5 إلى 10 دقائق.');
+    } catch { setPushMsg('ما انرسل الإشعار. جرّب مرة ثانية.'); }
+  };
 
   if (!isAdmin) return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -69,7 +82,15 @@ export default function NoticeScreen() {
           ))}
         </View>
 
-        <TouchableOpacity onPress={() => { setEnabled(true); save(true); }} disabled={!text.trim()}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: colors.text }]}>أرسلها إشعار على الجوال بعد</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: 'right' }}>توصل خلال 5 إلى 10 دقائق للي مفعّلين الإشعارات</Text>
+          </View>
+          <Switch value={asPush} onValueChange={setAsPush} />
+        </View>
+
+        <TouchableOpacity onPress={() => { setEnabled(true); save(true); if (asPush) sendPush(); }} disabled={!text.trim()}
           style={[styles.btn, { backgroundColor: colors.primary, opacity: text.trim() ? 1 : 0.4 }]}>
           <Text style={{ color: colors.textInverse, fontWeight: '700', fontSize: 15 }}>نشر الرسالة للكل</Text>
         </TouchableOpacity>
@@ -78,7 +99,11 @@ export default function NoticeScreen() {
             <Text style={{ color: colors.text, fontWeight: '600', fontSize: 15 }}>إخفاء الرسالة عن الكل</Text>
           </TouchableOpacity>
         )}
+        <TouchableOpacity onPress={sendPush} disabled={!text.trim()} style={[styles.btn, { borderWidth: 1, borderColor: colors.primary, opacity: text.trim() ? 1 : 0.4 }]}>
+          <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 15 }}>أرسل إشعار جوال بس (بدون رسالة داخل التطبيق)</Text>
+        </TouchableOpacity>
         {saved && <Text style={{ color: colors.success, textAlign: 'center' }}>انحفظ ✓</Text>}
+        {!!pushMsg && <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{pushMsg}</Text>}
       </ScrollView>
     </View>
   );
