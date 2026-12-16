@@ -13,5 +13,5 @@ jobs:
           f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
           curl -s -H "Authorization: Bearer $AT" "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents/orgs/main/settings/voice" | jq -c "{hasKey:(.fields.ttsKey!=null), voice:.fields.voiceName}"
           curl -s -H "Authorization: Bearer $AT" "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents/orgs/main/usage/2026-12" | jq -c ".fields"
-          q errorLogs true | jq -c "$f | select(((.f.createdAt // .f.timestamp // .f.at // \"\")|tostring) > \"2026-12-14\") | {at:(.f.createdAt // .f.timestamp // .f.at), m:(.f.message|tostring|.[0:400])}" | sort | tail -15
+          q errorLogs true | jq -c "$f | select(((.f.createdAt // .f.timestamp // .f.at // \"\")|tostring) > \"2026-12-14\") | {at:(.f.createdAt // .f.timestamp // .f.at), m:(.f.message|tostring|.[120:900])}" | sort | tail -15
           exit 0
