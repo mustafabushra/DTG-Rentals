@@ -58,9 +58,17 @@ export default function FinancialReportsScreen() {
   const [period,        setPeriod]        = useState<Period>('6m');
   const [activeTab,     setActiveTab]     = useState<ActiveTab>('overview');
   const [countryFilter, setCountryFilter] = useState<CountryFilter>('all');
+  // شهر محدد (YYYY-MM) — لو مختار، كل الأرقام تنحسب لهذا الشهر بس
+  const [selMonth, setSelMonth] = useState('');
+  const monthChoices = useMemo(() => {
+    const d = new Date(); const out: { key: string; label: string }[] = [];
+    for (let i = 0; i < 12; i++) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push({ key: `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`, label: `${MONTHS_AR[x.getMonth()]} ${x.getFullYear()}` }); }
+    return out;
+  }, []);
 
   const periodMonths: Record<Period, number> = { '1m': 1, '3m': 3, '6m': 6, '1y': 12 };
-  const months = periodMonths[period];
+  const monthsSel = periodMonths[period];
+  const months = monthsSel;
 
   // ── Derive which currencies exist in the data ──────────────────────────────
   const activeCurrencies = useMemo((): CurrencyCode[] => {
@@ -103,7 +111,11 @@ export default function FinancialReportsScreen() {
 
   // ── Main stats ─────────────────────────────────────────────────────────────
   const stats = useMemo(() => {
-    const now    = new Date();
+    // نهاية الفترة: اليوم، أو آخر يوم في الشهر المختار
+    const today0 = new Date();
+    let now = today0;
+    if (selMonth) { const [yy, mm] = selMonth.split('-').map(Number); const last = new Date(yy, mm, 0, 12); now = last < today0 ? last : today0; }
+    const months = selMonth ? 1 : monthsSel;
     const pad    = (n: number) => String(n).padStart(2, '0');
     const cutoff = new Date(now.getFullYear(), now.getMonth() - months + 1, 1).toISOString().split('T')[0];
     const periodEnd = now.toISOString().split('T')[0];
@@ -111,7 +123,7 @@ export default function FinancialReportsScreen() {
     const periodEndExcl = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate() + 1)}`;
 
     const periodPayments = filteredPayments.filter(p =>
-      (p.paidDate && p.paidDate >= cutoff) || (p.dueDate >= cutoff && p.status !== 'paid'),
+      (p.paidDate && p.paidDate >= cutoff && (!selMonth || p.paidDate <= periodEnd)) || ((p.dueDate ?? '') >= cutoff && (!selMonth || (p.dueDate ?? '') <= periodEnd) && p.status !== 'paid'),
     );
 
     const leaseRevenue = filteredContracts
@@ -200,7 +212,7 @@ export default function FinancialReportsScreen() {
       }).sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
 
     return { totalRevenue, leaseRevenue, holidayRevenue, collected, overdue, collectionRate, barData, byProperty, byOwner, overdueList };
-  }, [filteredPayments, filteredContracts, filteredProperties, filteredBookings, units, owners, tenants, properties, contracts, months]);
+  }, [filteredPayments, filteredContracts, filteredProperties, filteredBookings, units, owners, tenants, properties, contracts, monthsSel, selMonth]);
 
   // ── Per-country breakdown (for "الدول" tab) ────────────────────────────────
   const byCountry = useMemo(() => {
@@ -391,13 +403,23 @@ export default function FinancialReportsScreen() {
           {periodOptions.map(p => (
             <TouchableOpacity
               key={p.value}
-              style={[styles.periodBtn, period === p.value && { backgroundColor: colors.primary }]}
-              onPress={() => setPeriod(p.value)}
+              style={[styles.periodBtn, !selMonth && period === p.value && { backgroundColor: colors.primary }]}
+              onPress={() => { setPeriod(p.value); setSelMonth(''); }}
             >
-              <Text style={[styles.periodText, { color: period === p.value ? '#FFF' : colors.textSecondary }]}>{p.label}</Text>
+              <Text style={[styles.periodText, { color: !selMonth && period === p.value ? '#FFF' : colors.textSecondary }]}>{p.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
+        {/* ── شهر محدد ── */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }} style={{ marginBottom: 12 }}>
+          {monthChoices.map(m => (
+            <TouchableOpacity key={m.key} onPress={() => setSelMonth(selMonth === m.key ? '' : m.key)}
+              style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: selMonth === m.key ? colors.primary : colors.border, backgroundColor: selMonth === m.key ? colors.primary : colors.card }}
+              accessibilityLabel={`تقرير ${m.label}`}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: selMonth === m.key ? '#FFF' : colors.textSecondary }}>{m.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
 
         {/* ── Tab Row ─────────────────────────────────────────────────────── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
