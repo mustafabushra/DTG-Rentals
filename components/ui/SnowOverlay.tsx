@@ -71,7 +71,8 @@ export function SnowOverlay() {
       host.setAttribute('aria-hidden', 'true');
       host.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:66;';
       const style = document.createElement('style');
-      style.textContent = '@keyframes dtgSnow{0%{transform:translate3d(0,-12px,0)}100%{transform:translate3d(var(--dx),102vh,0)}}';
+      style.textContent = '@keyframes dtgSnow{0%{transform:translate3d(0,-12px,0)}100%{transform:translate3d(var(--dx),102vh,0)}}'
+        + '@keyframes dtgFlake{0%{transform:translate3d(0,-30px,0) rotate(0deg)}100%{transform:translate3d(var(--dx),104vh,0) rotate(var(--rot))}}';
       host.appendChild(style);
       for (let i = 0; i < 26; i++) {
         const f = document.createElement('span');
@@ -79,6 +80,19 @@ export function SnowOverlay() {
         f.style.cssText = `position:absolute;top:0;left:${(Math.random() * 100).toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;border-radius:50%;`
           + `background:${dark ? '#ffffff' : '#9fb6d3'};opacity:${(0.35 + Math.random() * 0.45).toFixed(2)};`
           + `--dx:${(Math.random() * 60 - 30).toFixed(0)}px;animation:dtgSnow ${dur.toFixed(1)}s linear ${(-Math.random() * dur).toFixed(1)}s infinite;will-change:transform;`;
+        host.appendChild(f);
+      }
+      // كم ندفة بلورية (ست أذرع) أكبر شوي، تنزل ببطء وتلف — بين النقط الناعمة
+      const col = dark ? '#ffffff' : '#8fa9c9';
+      const arm = '<line x1="12" y1="12" x2="12" y2="2"/><line x1="12" y1="5" x2="9.5" y2="3"/><line x1="12" y1="5" x2="14.5" y2="3"/><line x1="12" y1="8" x2="10" y2="6.4"/><line x1="12" y1="8" x2="14" y2="6.4"/>';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.3" stroke-linecap="round">${[0, 60, 120, 180, 240, 300].map(a => `<g transform="rotate(${a} 12 12)">${arm}</g>`).join('')}</svg>`;
+      const bg = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+      for (let i = 0; i < 5; i++) {
+        const f = document.createElement('span');
+        const size = 13 + Math.random() * 8, dur = 18 + Math.random() * 12;
+        f.style.cssText = `position:absolute;top:0;left:${(5 + Math.random() * 90).toFixed(1)}%;width:${size.toFixed(0)}px;height:${size.toFixed(0)}px;background:${bg} center/contain no-repeat;`
+          + `opacity:${(0.55 + Math.random() * 0.35).toFixed(2)};--dx:${(Math.random() * 80 - 40).toFixed(0)}px;--rot:${(Math.random() < 0.5 ? -1 : 1) * (180 + Math.random() * 360)}deg;`
+          + `animation:dtgFlake ${dur.toFixed(1)}s linear ${(-Math.random() * dur).toFixed(1)}s infinite;will-change:transform;`;
         host.appendChild(f);
       }
       document.body.appendChild(host);

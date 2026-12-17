@@ -359,6 +359,22 @@ export function AiOrb() {
     const extra = `## الملاك\nعدد الملاك ${(owners ?? []).length}: ${(owners ?? []).map((o: any) => o.name).join('، ')}\n\n## العقارات\n${(properties ?? []).map((p: any) => p.name).join('، ')}`;
     return extra + '\n\n' + qs.map(([t, q]) => { try { const a = instantAnswer(q, data, o); return a ? `## ${t}\n${a.text.replace(/\*\*/g, '')}` : ''; } catch { return ''; } }).filter(Boolean).join('\n\n');
   };
+  // يبادر: أهم تنبيهات اليوم (شيكات/دفعات تستحق اليوم أو بكرة، عقود تنتهي خلال أسبوع، متأخرات) — يقولها لحاله أول ما تفتح المحادثة
+  const proactiveAlert = () => {
+    try {
+      const d = new Date(); const iso = (x: Date) => x.toISOString().slice(0, 10);
+      const today = iso(d); const tm = new Date(d); tm.setDate(d.getDate() + 1); const tomorrow = iso(tm); const wk = new Date(d); wk.setDate(d.getDate() + 7); const week = iso(wk);
+      const tn = (cid?: string) => (tenants ?? []).find((t: any) => t.id === (contracts ?? []).find((c: any) => c.id === cid)?.tenantId)?.name || 'مستأجر';
+      const parts: string[] = [];
+      const dueSoon = (payments ?? []).filter((p: any) => p.status !== 'paid' && (p.dueDate === today || p.dueDate === tomorrow));
+      if (dueSoon.length) parts.push(`${dueSoon.length === 1 ? 'دفعة' : dueSoon.length + ' دفعات'} تستحق ${dueSoon[0].dueDate === today ? 'اليوم' : 'بكرة'} (${dueSoon.slice(0, 2).map((p: any) => tn(p.contractId)).join(' و')})`);
+      const ending = (contracts ?? []).filter((c: any) => c.status === 'active' && (c.endDate ?? '') >= today && (c.endDate ?? '') <= week);
+      if (ending.length) parts.push(`${ending.length === 1 ? 'عقد' : ending.length + ' عقود'} ينتهي خلال أسبوع (${ending.slice(0, 2).map((c: any) => (tenants ?? []).find((t: any) => t.id === c.tenantId)?.name || 'مستأجر').join(' و')})`);
+      const overdue = (payments ?? []).filter((p: any) => p.status === 'overdue');
+      if (!parts.length && overdue.length) parts.push(`فيه ${overdue.length === 1 ? 'دفعة متأخرة وحدة' : overdue.length + ' دفعات متأخرة'}`);
+      return parts.slice(0, 2).join('، و');
+    } catch { return ''; }
+  };
   const userRuleFor = () => (fullName && !voiceOnRef.current
     ? `\n- اسمك "${ASSISTANT_NAME}"، والمستخدم اللي تكلمه اسمه "${fullName}". ناده باسمه الأول "${firstName}" بشكل طبيعي (مو في كل رد).`
     : `\n- اسمك "${ASSISTANT_NAME}".`);
@@ -781,7 +797,7 @@ export function AiOrb() {
             return 'أداة غير معروفة';
           },
           onLevel: v => { const el = typeof document !== 'undefined' ? document.querySelector('.dtg-voice-orb') as HTMLElement | null : null; if (el) el.style.setProperty('--lvl', v.toFixed(3)); },
-        }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين وقل إنك تسمعه.)`, [
+        }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين${proactiveAlert() ? '، وبعدها نبّهه بجملة وحدة قصيرة على أهم شي اليوم: ' + proactiveAlert() : ''}، وقل إنك تسمعه.)`, [
           { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت',
             parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'collected_last_month', 'due', 'renewals', 'vacant', 'summary', 'properties', 'owners', 'contracts', 'tenants'] } }, required: ['topic'] } },
           { name: 'open_item', description: 'يفتح صفحة عقار معيّن أو مستأجر معيّن بالاسم، والمحادثة تكمل. استخدمه لما يقول افتح عمارة كذا أو ورني المستأجر فلان',
