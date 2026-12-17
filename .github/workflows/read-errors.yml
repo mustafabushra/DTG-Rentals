@@ -11,24 +11,9 @@ jobs:
           AT=$(curl -s https://oauth2.googleapis.com/token -d client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6.apps.googleusercontent.com -d client_secret=j9iVZfS8kkCEFUPaAeJV0sAi -d grant_type=refresh_token -d refresh_token="$RT" | jq -r .access_token)
           q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":$2}]}}"; }
           f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
-          cat > pub.pem <<'PEM'
-          -----BEGIN PUBLIC KEY-----
-          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmrmQzFAn0yuH1j9GshMb
-          22I/hAuu4i4Rb6qkWphiAk0HGx5VsNT6SNgwwNs8oT3r6+04OX3UiNAxhHIPZ1Vq
-          UhZPIhKUfPMUWESJ6dLKqaZ1PYDrxMCW19HiVeduWqXkIEtvhxGKGyPsFDCCCvfQ
-          po/xjqA2WdIuRaAOgyEsyr/8m2teTo1gsqhIVlwb+J8pyONTOyxB9CkGLV39jyqE
-          r+p9WkQlCDCchA0Jk5msn0mAwmr8iI1EZX6qG1h2kan9t3n5DfgsRHr9BzqMRpln
-          yDvgjlLpkoUnggfg1tcvw6R55LWF84Fbs121mla7pZxpNOIqy4rHPe7Yhdcqom8B
-          GwIDAQAB
-          -----END PUBLIC KEY-----
-          PEM
-          sed -i 's/^          //' pub.pem
-          { echo "TENANTS"; q tenants true | jq -r "$f | .f.name // empty"; echo "PROPS"; q properties true | jq -r "$f | .f.name // empty"; echo "UNITS"; q units true | jq -r "$f | (.f.unitNumber // .f.number // empty)"; echo "CONTRACTS"; q contracts true | jq -r "$f | .f.status // empty" | sort | uniq -c; } > names.txt
-          openssl rand -hex 32 > aes.key
-          openssl enc -aes-256-cbc -pbkdf2 -salt -in names.txt -out names.enc -pass file:aes.key
-          openssl pkeyutl -encrypt -pubin -inkey pub.pem -in aes.key -out aes.key.enc
-          rm -f names.txt aes.key
-          echo "LINES $(wc -c < names.enc)"
+          K=$(curl -s -H "Authorization: Bearer $AT" "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents/orgs/main/settings/assistant" | jq -r '.fields.apiKey.stringValue // empty')
+          curl -s "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=$K" | jq -r '.models[] | select(.supportedGenerationMethods | index("bidiGenerateContent")) | "LIVE \(.name) \(.supportedGenerationMethods|join(","))"'
+          q errorLogs true | jq -c "$f | select(((.f.at // \"\")|tostring) > \"2026-12-17T01:00\") | select((.f.where // \"\") == \"sanad-voice\") | {at:.f.at, m:(.f.message|tostring|.[0:300])}" | sort | tail -12
           date -u +"NOW %Y-%m-%dT%H:%M:%SZ ms=%s000"
           exit 0
       - uses: actions/upload-artifact@v4
