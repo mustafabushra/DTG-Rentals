@@ -370,8 +370,12 @@ export function AiOrb() {
       if (dueSoon.length) parts.push(`${dueSoon.length === 1 ? 'دفعة' : dueSoon.length + ' دفعات'} تستحق ${dueSoon[0].dueDate === today ? 'اليوم' : 'بكرة'} (${dueSoon.slice(0, 2).map((p: any) => tn(p.contractId)).join(' و')})`);
       const ending = (contracts ?? []).filter((c: any) => c.status === 'active' && (c.endDate ?? '') >= today && (c.endDate ?? '') <= week);
       if (ending.length) parts.push(`${ending.length === 1 ? 'عقد' : ending.length + ' عقود'} ينتهي خلال أسبوع (${ending.slice(0, 2).map((c: any) => (tenants ?? []).find((t: any) => t.id === c.tenantId)?.name || 'مستأجر').join(' و')})`);
-      const overdue = (payments ?? []).filter((p: any) => p.status === 'overdue');
-      if (!parts.length && overdue.length) parts.push(`فيه ${overdue.length === 1 ? 'دفعة متأخرة وحدة' : overdue.length + ' دفعات متأخرة'}`);
+      // المتأخرات: نفس جواب سند لسؤال "مين المتأخرين" بالضبط (عشان الرقم ما يختلف بين الترحيب والجواب)
+      if (!parts.length) {
+        const od = instantAnswer('مين المتأخرين', { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
+          { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME });
+        if (od && od.voice === 'show_overdue') parts.push('المتأخرات: ' + od.text.replace(/\*\*/g, '').split('\n')[0]);
+      }
       return parts.slice(0, 2).join('، و');
     } catch { return ''; }
   };

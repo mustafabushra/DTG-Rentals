@@ -57,16 +57,51 @@ export function SnowOverlay() {
         + '#dtg-snowcap,[data-snow="cap"]{background:url(/snow/cap.svg) 0 0/100% 100% no-repeat!important;border-radius:9px 9px 0 0;transform-origin:50% 100%;animation:dtgCap 40s ease-out forwards;pointer-events:none}'
         + 'html[data-snow-theme="light"] #dtg-snowcap,html[data-snow-theme="light"] [data-snow="cap"]{filter:drop-shadow(0 1px 1px rgba(60,90,130,.5))}'
         + '#dtg-frost,[data-snow="frost"]{background:url(/snow/frost-dark.svg) 0 0/100% 100% no-repeat;animation:dtgFrost 25s ease-out forwards;pointer-events:none}'
-        + 'html[data-snow-theme="light"] #dtg-frost,html[data-snow-theme="light"] [data-snow="frost"]{background-image:url(/snow/frost-light.svg)}';
+        + 'html[data-snow-theme="light"] #dtg-frost,html[data-snow-theme="light"] [data-snow="frost"]{background-image:url(/snow/frost-light.svg)}'
+        // البطاقات والأزرار والجداول: طبقة ثلج رقيقة على الحافة الفوقانية + صقيع خفيف في الزوايا (من غير ما يغطي الأرقام)
+        + '[data-snowy]::before{content:"";position:absolute;top:-1px;left:10px;right:10px;height:7px;background:url(/snow/cap.svg) 0 0/100% 100% no-repeat;border-radius:6px 6px 0 0;pointer-events:none;z-index:3;transform-origin:50% 0;animation:dtgCapIn 30s ease-out forwards}'
+        + '[data-snowy]::after{content:"";position:absolute;inset:0;border-radius:inherit;background:url(/snow/frost-dark.svg) 0 0/100% 100% no-repeat;opacity:.45;pointer-events:none;z-index:2;animation:dtgFrost 30s ease-out forwards}'
+        + 'html[data-snow-theme="light"] [data-snowy]::after{background-image:url(/snow/frost-light.svg);opacity:.55}'
+        + 'html[data-snow-theme="light"] [data-snowy]::before{filter:drop-shadow(0 1px 0.5px rgba(60,90,130,.45))}'
+        + '@keyframes dtgCapIn{0%{transform:scaleY(.2);opacity:.4}100%{transform:scaleY(1);opacity:1}}';
       document.head.appendChild(g);
     }
     try { document.documentElement.setAttribute('data-snow-theme', dark ? 'dark' : 'light'); } catch {}
     let host: HTMLDivElement | null = null;
+    // نلقى البطاقات والأزرار (عناصر لها حواف دائرية وخلفية أو إطار) ونعلّمها عشان يتراكم عليها الثلج
+    let mo: MutationObserver | null = null; let scanT: any = null; let seen = new WeakSet<Element>();
+    const unmark = () => { document.querySelectorAll('[data-snowy]').forEach(e => e.removeAttribute('data-snowy')); seen = new WeakSet<Element>(); };
+    const scan = () => {
+      scanT = null;
+      const els = document.querySelectorAll('#root div');
+      let n = document.querySelectorAll('[data-snowy]').length, checked = 0;
+      // كل عنصر نفحصه مرة وحدة بس (عشان ما يثقّل الجوال)
+      for (let i = 0; i < els.length && n < 80 && checked < 600; i++) {
+        const el = els[i] as HTMLElement;
+        if (seen.has(el)) continue;
+        seen.add(el); checked++;
+        if (el.closest('[data-snow],#dtg-frost,#dtg-snowcap,.dtg-voice-orb')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 90 || r.height < 34 || r.width > window.innerWidth - 4 || r.bottom < 0 || r.top > window.innerHeight * 2) continue;
+        const cs = getComputedStyle(el);
+        const rad = parseFloat(cs.borderTopLeftRadius) || 0;
+        if (rad < 8 || cs.position === 'static' || cs.overflow === 'visible' && false) continue;
+        const bg = cs.backgroundColor; const hasBg = bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent';
+        const hasBorder = parseFloat(cs.borderTopWidth) > 0;
+        if (!hasBg && !hasBorder) continue;
+        // ما نعلّم عنصر داخل عنصر معلّم (الأب يكفي)
+        if (el.parentElement?.closest('[data-snowy]')) continue;
+        el.setAttribute('data-snowy', '1'); n++;
+      }
+    };
+    const kick = () => { if (!scanT) scanT = setTimeout(() => { scan(); if (scanT === null) { /* لو باقي عناصر ما انفحصت نكمّل */ } }, 700); };
     const draw = () => {
       host?.remove(); host = null;
       let still = false;
       try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
+      if (mo) { mo.disconnect(); mo = null; } unmark();
       if (!snowEnabled() || still) return;
+      kick(); try { mo = new MutationObserver(kick); mo.observe(document.getElementById('root') || document.body, { childList: true, subtree: true }); } catch {}
       host = document.createElement('div');
       host.setAttribute('aria-hidden', 'true');
       host.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:66;';
@@ -99,7 +134,7 @@ export function SnowOverlay() {
     };
     draw();
     window.addEventListener(EVT, draw);
-    return () => { window.removeEventListener(EVT, draw); host?.remove(); };
+    return () => { window.removeEventListener(EVT, draw); host?.remove(); mo?.disconnect(); clearTimeout(scanT); unmark(); };
   }, [bg]);
   return null;
 }
