@@ -2,11 +2,11 @@ import asyncio, json, os, time, websockets, base64, subprocess
 K=os.environ['K']
 pcm=open('q.pcm','rb').read()
 pcm+= b'\x00\x00'*16000*2  # 2s silence so VAD ends the turn
-async def run(model):
+async def run(model, LANG):
     url=f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key={K}"
     try:
         async with websockets.connect(url, max_size=None, open_timeout=15) as ws:
-            await ws.send(json.dumps({"setup":{"model":f"models/{model}","generationConfig":{"responseModalities":["AUDIO"],"speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Orus"}}}},
+            await ws.send(json.dumps({"setup":{"model":f"models/{model}","generationConfig":{"responseModalities":["AUDIO"],"speechConfig":{"languageCode":LANG,"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Orus"}}}},
               "systemInstruction":{"parts":[{"text":"أنت سند، مساعد عقارات. رد بلهجة سعودية بجملة قصيرة."}]},
               "inputAudioTranscription":{}, "outputAudioTranscription":{}}}))
             print("SETUP", (await asyncio.wait_for(ws.recv(),15))[:80])
@@ -23,10 +23,10 @@ async def run(model):
                 for p in sc.get('modelTurn',{}).get('parts',[]):
                     if 'inlineData' in p and first is None: first=time.time()
                 if sc.get('turnComplete'): break
-            print(f"LIVEA {model} first_audio_after_send_end={(first-tend) if first else None} in_len={len(inp)} out_len={len(out)} keys_ok")
+            print(f"LIVEA {model} {LANG} in={inp!r} first_audio_after_send_end={(first-tend) if first else None} in_len={len(inp)} out_len={len(out)} keys_ok")
     except Exception as e:
-        print(f"LIVEA {model} ERR {type(e).__name__} {str(e)[:200]}")
+        print(f"LIVEA {model} {LANG} ERR {type(e).__name__} {str(e)[:200]}")
 async def main():
-    for m in ["gemini-3.8-live","gemini-3.1-flash-live-preview"]:
-        await run(m)
+    for L in ["ar-XA","ar-SA","ar"]:
+        await run("gemini-3.8-live", L)
 asyncio.run(main())
