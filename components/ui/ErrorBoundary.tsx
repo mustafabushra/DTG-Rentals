@@ -48,6 +48,11 @@ export class ErrorBoundary extends Component<Props, State> {
         <Text style={s.sub}>
           {this.props.fallbackLabel ?? 'انرسل تقرير بالخطأ للمدير تلقائياً. جرّب مرة ثانية.'}
         </Text>
+        {!!this.state.error && (
+          <Text selectable style={{ color: '#98A2B3', fontSize: 11, textAlign: 'center', marginTop: 10, paddingHorizontal: 24 }} numberOfLines={4}>
+            {String(this.state.error.message || this.state.error).slice(0, 160)}{'\n'}{(typeof navigator !== 'undefined' ? navigator.userAgent : '').replace(/^Mozilla\/5\.0 /, '').slice(0, 110)}
+          </Text>
+        )}
         {__DEV__ && this.state.error && (
           <ScrollView style={s.debugBox}>
             <Text style={s.debugText}>{this.state.error.message}</Text>
