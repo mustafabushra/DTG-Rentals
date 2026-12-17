@@ -284,7 +284,7 @@ export function recordTurn(m: OpenMic, onLevel?: (loud: boolean) => void): { pro
         const loud = rms > Math.max(0.02, floor * 3);
         if (loud) { heard = true; lastLoud = now; }
         onLevel?.(loud);
-        if (heard && now - lastLoud > 1200) return end();
+        if (heard && now - lastLoud > 850) return end();
       } else if (now - t0 > 5000) { heard = true; return end(); }
       if (!heard && now - t0 > 15000) return end();
       if (now - t0 > 30000) end();

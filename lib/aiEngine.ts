@@ -163,7 +163,7 @@ async function streamKey(key: string, model: string, body: string, onDelta: (ful
   } finally { clearTimeout(t); }
 }
 
-export async function askAI(args: { system: string; context: string; question: string; history?: ChatTurn[]; onDelta?: (full: string) => void }): Promise<AiResult> {
+export async function askAI(args: { system: string; context: string; question: string; history?: ChatTurn[]; onDelta?: (full: string) => void; fast?: boolean }): Promise<AiResult> {
   // الحد الشهري (عشان ما تطلع فاتورة)
   if (!(await aiAllowed())) {
     return { ok: false, code: 'ERROR', message: 'وصلنا الحد الشهري لأسئلة سند. يرجع يشتغل أول الشهر الجاي، أو المدير يرفع الحد من ضبط المساعد.' };
@@ -186,10 +186,10 @@ export async function askAI(args: { system: string; context: string; question: s
 let TRACE: string[] = [];
 const tr = (s: string) => { TRACE.push(s); };
 
-async function askAIInner(args: { system: string; context: string; question: string; history?: ChatTurn[]; onDelta?: (full: string) => void }): Promise<AiResult> {
+async function askAIInner(args: { system: string; context: string; question: string; history?: ChatTurn[]; onDelta?: (full: string) => void; fast?: boolean }): Promise<AiResult> {
   const history = args.history ?? [];
 
-  if (firebaseState !== false) {
+  if (firebaseState !== false && !args.fast) {
     try {
       // مهلة لأول حرف (مو للرد كامل): لو النموذج ما بدأ خلال 5 ثواني ننتقل للطريق الثاني
       let started = false;
@@ -220,7 +220,8 @@ async function askAIInner(args: { system: string; context: string; question: str
   }
   if (keyConfig?.apiKey && keyConfig.enabled !== false) {
     // النموذج المحفوظ ممكن يكون مزحوم (503) — نجرّب بدائل بالترتيب بدل ما نوقف
-    const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', ...KEY_FALLBACKS, keyConfig.model].filter(Boolean) as string[])].filter(m => !HANGING.has(m));
+    // المحادثة الصوتية: النموذج السريع أول (أول كلمة ~0.4 ثانية)
+    const models = [...new Set((args.fast ? [...KEY_FALLBACKS, 'gemini-3.5-flash'] : [KEY_MODEL, 'gemini-3.5-flash', ...KEY_FALLBACKS, keyConfig.model]).filter(Boolean) as string[])].filter(m => !HANGING.has(m));
     let lastMsg = 'المساعد مزحوم الحين. جرّب بعد دقيقة.';
     if (args.onDelta) {
       const body = JSON.stringify({
@@ -330,7 +331,8 @@ export async function transcribeAudio(base64: string, mimeType: string): Promise
     try { keyConfig = await loadAssistantConfig(getActiveOrgId()); } catch { keyConfig = null; }
   }
   if (keyConfig?.apiKey && keyConfig.enabled !== false) {
-    const models = [...new Set([KEY_MODEL, 'gemini-3.5-flash', ...KEY_FALLBACKS].filter(Boolean) as string[])].filter(m => !HANGING.has(m));
+    // تحويل الصوت لنص: السريع أول
+    const models = [...new Set([...KEY_FALLBACKS, 'gemini-3.5-flash'].filter(Boolean) as string[])].filter(m => !HANGING.has(m));
     const body = JSON.stringify({
       contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data: base64 } }, { text: TRANSCRIBE_PROMPT }] }],
       generationConfig: { temperature: 0, maxOutputTokens: 512 },
@@ -375,7 +377,7 @@ export async function geminiSpeak(text: string, voice = 'Orus'): Promise<Blob | 
       method: 'POST', signal: ctl?.signal,
       headers: { 'content-type': 'application/json', 'x-goog-api-key': String(keyConfig.apiKey) },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: `اقرأ بلهجة سعودية طبيعية وهادئة: ${clean}` }] }],
+        contents: [{ parts: [{ text: clean }] }], // النص بس — أي تعليمات قبله كان ينطقها
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
       }),
     });

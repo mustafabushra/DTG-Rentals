@@ -322,7 +322,7 @@ export function AiOrb() {
   const ctxHash = useMemo(() => (context ? hashStr(context) : ''), [context]);
   const uid = String(currentUser?.id ?? '');
   const ownerModeEarly = isOwner || previewing;
-  const userRuleFor = () => (fullName
+  const userRuleFor = () => (fullName && !voiceOnRef.current
     ? `\n- اسمك "${ASSISTANT_NAME}"، والمستخدم اللي تكلمه اسمه "${fullName}". ناده باسمه الأول "${firstName}" بشكل طبيعي (مو في كل رد).`
     : `\n- اسمك "${ASSISTANT_NAME}".`);
 
@@ -426,8 +426,8 @@ export function AiOrb() {
       opts?.onSpeech?.(full);
       scrollRef.current?.scrollToEnd({ animated: false });
     };
-    const VOICE_RULES = voiceOnRef.current ? '\n\nأنت الحين في محادثة صوتية: جاوب مثل واحد يتكلم، بلهجة سعودية بيضاء، بجملة أو جملتين قصيرتين بس. بدون نقاط ولا قوائم ولا رموز ولا عناوين. قرّب المبالغ الكبيرة ("حوالي مليون وثمنمية ألف"). لو المعلومة مو موجودة قل وش الموجود بدلها بجملة وحدة، ولا تقول "البيانات الحالية". لا تبدأ بالسلام أو الاسم.' : '';
-    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + VOICE_RULES + userRuleFor(), context, question: q, history, onDelta });
+    const VOICE_RULES = voiceOnRef.current ? '\n\nأنت الحين في محادثة صوتية: جاوب مثل واحد يتكلم، بلهجة سعودية بيضاء، بجملة أو جملتين قصيرتين بس. بدون نقاط ولا قوائم ولا رموز ولا عناوين. قرّب المبالغ الكبيرة ("حوالي مليون وثمنمية ألف"). لو المعلومة مو موجودة قل وش الموجود بدلها بجملة وحدة، ولا تقول "البيانات الحالية". ممنوع تبدأ بالسلام أو "أهلاً" أو اسم المستخدم — ادخل في الجواب على طول.' : '';
+    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + VOICE_RULES + userRuleFor(), context, question: q, history, onDelta, fast: voiceOnRef.current });
     setBusy(false); setStreamLive(false); busyRef.current = false;
     if (res.ok) {
       if (history.length === 0 && ctxHash) storeAnswer(uid, q, ctxHash, res.answer);
@@ -551,11 +551,11 @@ export function AiOrb() {
       // يصبّرك مثل ChatGPT: يقول كلمة انتظار على طول، ولو طوّل يقول ثانية
       // ── العربي: صوت سند المسجّل — يقول الخلاصة، والأرقام والأسماء مكتوبة تحت الكرة ──
       if (voiceLangRef.current !== 'en') {
-        let firstA = true; let clip: SanadClip = 'show_answer'; let sayA: string[] | undefined;
+        let firstA = true; let gotQuick = false; let clip: SanadClip = 'show_answer'; let sayA: string[] | undefined;
         let waitP: Promise<unknown> = Promise.resolve();
-        const fillA = setTimeout(() => { if (firstA && voiceOnRef.current) waitP = playClip(Math.random() < 0.5 ? 'let_me_see' : 'one_second'); }, 1000);
+        const fillA = setTimeout(() => { if (!gotQuick && voiceOnRef.current) waitP = playClip(Math.random() < 0.5 ? 'let_me_see' : 'one_second'); }, 1000);
         const markA = () => { if (firstA) { firstA = false; setVoiceLag((Date.now() - t0) / 1000); setVoiceState('speaking'); } };
-        const ansA = await ask(q, { onSpeech: (full, c, sy) => { markA(); setVoiceAnswer(full); if (c) clip = c as SanadClip; sayA = sy; } });
+        const ansA = await ask(q, { onSpeech: (full, c, sy) => { markA(); setVoiceAnswer(full); if (c || sy) gotQuick = true; if (c) clip = c as SanadClip; sayA = sy; } });
         clearTimeout(fillA);
         if (ansA) setVoiceAnswer(ansA);
         if (!voiceOnRef.current) return;
@@ -565,7 +565,7 @@ export function AiOrb() {
         // 1) جواب جاهز بأرقامه من الصوت المسجّل  2) جواب جديد من النموذج: نولّد صوته بنفس الصوت  3) الجملة الجاهزة
         let spoke = !!(ansA && sayA && await playSequence(sayA));
         if (!spoke && ansA && clip === 'show_answer' && voiceOnRef.current) {
-          const b = await geminiSpeak(ansA, VOICE_NAME);
+          const b = await geminiSpeak(ansA.replace(/^\s*(اهلا|أهلاً|أهلا|هلا|مرحبا|مرحباً)(\s+(يا|بك)?\s*[^\s،,.!]+)?\s*[،,.!]?\s*/, ''), VOICE_NAME);
           if (b && voiceOnRef.current) spoke = await playBlob(b);
         }
         if (!spoke && voiceOnRef.current) await playClip(ansA ? clip : 'not_understood');
