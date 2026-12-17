@@ -1,6 +1,6 @@
 import asyncio, json, os, time, websockets, base64, subprocess
 K=os.environ['K']
-pcm=subprocess.run(['ffmpeg','-v','error','-i','public/sanad/x/notund_4.mp3','-f','s16le','-ac','1','-ar','16000','-'],capture_output=True).stdout
+pcm=open('q.pcm','rb').read()
 pcm+= b'\x00\x00'*16000*2  # 2s silence so VAD ends the turn
 async def run(model):
     url=f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key={K}"
