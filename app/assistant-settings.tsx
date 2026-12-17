@@ -20,6 +20,7 @@ import { useAppTheme } from '../hooks/useAppTheme';
 import { getOne, setOne, getActiveOrgId } from '../lib/firestoreService';
 import { listModels, pickModel } from '../lib/assistantClient';
 import { VoiceLimitsCard } from '../components/ai/VoiceLimitsCard';
+import { VoiceNamesCard } from '../components/ai/VoiceNamesCard';
 
 const KEY_DOC = 'assistant';
 
@@ -237,6 +238,7 @@ export default function AssistantSettingsScreen() {
         </TouchableOpacity>
 
         <VoiceLimitsCard />
+        <VoiceNamesCard />
 
         {hasKey && (
           <TouchableOpacity
