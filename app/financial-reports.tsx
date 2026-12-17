@@ -415,15 +415,26 @@ export default function FinancialReportsScreen() {
           ))}
         </View>
         {/* ── شهر محدد ── */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        {Platform.OS === 'web'
+          // سحب يمين ويسار، وديسمبر (الشهر الحالي) أول واحد على اليمين
+          ? React.createElement('div', { style: { display: 'flex', gap: 8, overflowX: 'auto', direction: 'rtl', paddingBottom: 4, marginBottom: 12, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' } as any }, <>
           {monthChoices.map(m => (
             <TouchableOpacity key={m.key} onPress={() => setSelMonth(selMonth === m.key ? '' : m.key)}
-              style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: selMonth === m.key ? colors.primary : colors.border, backgroundColor: selMonth === m.key ? colors.primary : colors.card }}
+              style={{ flexShrink: 0, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: selMonth === m.key ? colors.primary : colors.border, backgroundColor: selMonth === m.key ? colors.primary : colors.card }}
               accessibilityLabel={`تقرير ${m.label}`}>
               <Text style={{ fontSize: 13, fontWeight: '600', color: selMonth === m.key ? '#FFF' : colors.textSecondary }}>{m.label}</Text>
             </TouchableOpacity>
           ))}
-        </View>
+</>)
+          : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginBottom: 12 }}>
+          {monthChoices.map(m => (
+            <TouchableOpacity key={m.key} onPress={() => setSelMonth(selMonth === m.key ? '' : m.key)}
+              style={{ flexShrink: 0, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: selMonth === m.key ? colors.primary : colors.border, backgroundColor: selMonth === m.key ? colors.primary : colors.card }}
+              accessibilityLabel={`تقرير ${m.label}`}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: selMonth === m.key ? '#FFF' : colors.textSecondary }}>{m.label}</Text>
+            </TouchableOpacity>
+          ))}
+</ScrollView>}
 
         {/* ── Tab Row ─────────────────────────────────────────────────────── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>

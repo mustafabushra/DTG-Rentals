@@ -56,12 +56,13 @@ export function SnowOverlay() {
         + '@keyframes dtgFrost{0%{opacity:0}100%{opacity:1}}'
         + '#dtg-snowcap,[data-snow="cap"]{background:url(/snow/cap.svg) 0 0/100% 100% no-repeat!important;border-radius:9px 9px 0 0;transform-origin:50% 100%;animation:dtgCap 40s ease-out forwards;pointer-events:none}'
         + 'html[data-snow-theme="light"] #dtg-snowcap,html[data-snow-theme="light"] [data-snow="cap"]{filter:drop-shadow(0 1px 1px rgba(60,90,130,.5))}'
-        + '#dtg-frost,[data-snow="frost"]{background:url(/snow/frost-dark.svg) 0 0/100% 100% no-repeat;animation:dtgFrost 25s ease-out forwards;pointer-events:none}'
+        + '#dtg-frost,[data-snow="frost"]{background:url(/snow/frost-dark.svg) right top/360px 126px no-repeat;animation:dtgFrost 25s ease-out forwards;pointer-events:none}'
         + 'html[data-snow-theme="light"] #dtg-frost,html[data-snow-theme="light"] [data-snow="frost"]{background-image:url(/snow/frost-light.svg)}'
         // البطاقات والأزرار والجداول: طبقة ثلج رقيقة على الحافة الفوقانية + صقيع خفيف في الزوايا (من غير ما يغطي الأرقام)
-        + '[data-snowy]::before{content:"";position:absolute;top:-1px;left:10px;right:10px;height:7px;background:url(/snow/cap.svg) 0 0/100% 100% no-repeat;border-radius:6px 6px 0 0;pointer-events:none;z-index:3;transform-origin:50% 0;animation:dtgCapIn 30s ease-out forwards}'
-        + '[data-snowy]::after{content:"";position:absolute;inset:0;border-radius:inherit;background:url(/snow/frost-dark.svg) 0 0/100% 100% no-repeat;opacity:.45;pointer-events:none;z-index:2;animation:dtgFrost 30s ease-out forwards}'
-        + 'html[data-snow-theme="light"] [data-snowy]::after{background-image:url(/snow/frost-light.svg);opacity:.55}'
+        + '[data-snowy]::before{content:"";position:absolute;top:0;left:16px;right:16px;height:5px;background:url(/snow/cap.svg) 0 0/100% 100% no-repeat;border-radius:5px 5px 0 0;opacity:.85;pointer-events:none;z-index:3;transform-origin:50% 0;animation:dtgCapIn 30s ease-out forwards}'
+        // الصقيع في الزاوية بس (مثل جوجل) وبحجم ثابت — ما يتمدد على طول البطاقة
+        + '[data-snowy]::after{content:"";position:absolute;inset:0;border-radius:inherit;background:url(/snow/frost-dark.svg) right top/240px 84px no-repeat;opacity:.38;pointer-events:none;z-index:2;animation:dtgFrost 30s ease-out forwards;-webkit-mask-image:radial-gradient(120% 140% at 100% 0,#000 0,#000 35%,transparent 70%);mask-image:radial-gradient(120% 140% at 100% 0,#000 0,#000 35%,transparent 70%)}'
+        + 'html[data-snow-theme="light"] [data-snowy]::after{background-image:url(/snow/frost-light.svg);opacity:.5}'
         + 'html[data-snow-theme="light"] [data-snowy]::before{filter:drop-shadow(0 1px 0.5px rgba(60,90,130,.45))}'
         + '@keyframes dtgCapIn{0%{transform:scaleY(.2);opacity:.4}100%{transform:scaleY(1);opacity:1}}';
       document.head.appendChild(g);
