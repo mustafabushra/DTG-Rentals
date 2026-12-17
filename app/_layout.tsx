@@ -1,4 +1,5 @@
 import { WhatsNew } from '../components/ui/WhatsNew';
+import { PushPrompt } from '../components/ui/PushPrompt';
 import { SnowOverlay } from '../components/ui/SnowOverlay';
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -129,6 +130,7 @@ function StackContent() {
           <View style={{ flex: 1 }}><NoticeBanner topInset={false} />{stack}</View>
           <AiOrb />
           <WhatsNew />
+          <PushPrompt />
           <SnowOverlay />
         </View>
       );
@@ -146,6 +148,7 @@ function StackContent() {
         <WebBottomBar />
         <AiOrb />
         <WhatsNew />
+          <PushPrompt />
           <SnowOverlay />
         <WebDrawer />
       </View>
