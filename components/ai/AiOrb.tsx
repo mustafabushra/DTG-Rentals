@@ -255,6 +255,19 @@ export function AiOrb() {
   const [micMuted, setMicMuted] = useState(false);
   const [voiceCard, setVoiceCard] = useState<{ title: string; text: string } | null>(null);
   const langFixRef = useRef(false);
+  // الصفحات اللي سند يقدر يفتحها (فتح بس — ما يعدّل ولا يحذف شي). صفحات الإدارة للمدير بس.
+  const SANAD_PAGES: Record<string, { route: string; admin?: boolean; staff?: boolean }> = {
+    home: { route: '/' }, properties: { route: '/properties' }, contracts: { route: '/contracts' }, owners: { route: '/owners', staff: true },
+    tenants: { route: '/tenants', staff: true }, payments: { route: '/payments', staff: true }, cheques: { route: '/cheques', staff: true },
+    collections: { route: '/collections', staff: true }, renewals: { route: '/renewals', staff: true }, maintenance: { route: '/maintenance', staff: true },
+    expenses: { route: '/expenses', staff: true }, office_expenses: { route: '/office-expenses', staff: true }, reports: { route: '/financial-reports', staff: true },
+    ledger: { route: '/ledger', staff: true }, vouchers: { route: '/vouchers', staff: true }, calendar: { route: '/calendar', staff: true }, units: { route: '/units', staff: true },
+    archive: { route: '/archive', staff: true }, attachments: { route: '/attachments', staff: true }, notifications: { route: '/notifications' },
+    owner_statement: { route: '/owner-statement' }, settings: { route: '/settings' }, profile: { route: '/edit-profile' },
+    users: { route: '/user-management', admin: true }, audit_log: { route: '/audit-log', admin: true }, error_log: { route: '/error-log', admin: true },
+    system_settings: { route: '/system-settings', admin: true }, assistant_settings: { route: '/assistant-settings', admin: true }, backup: { route: '/backup', admin: true },
+  };
+  const allowedPages = () => Object.keys(SANAD_PAGES).filter(k => (!SANAD_PAGES[k].admin || isAdmin) && (!SANAD_PAGES[k].staff || !isOwner));
   const [voiceMini, setVoiceMini] = useState(false); // المحادثة شغّالة والمستخدم يتصفح صفحة ثانية (شريط صغير تحت)
   const voiceMiniRef = useRef(false);
   useEffect(() => { voiceMiniRef.current = voiceMini; }, [voiceMini]);
@@ -675,6 +688,7 @@ export function AiOrb() {
           + '\n- اللغة: رد بنفس لغة المستخدم في آخر كلامه: عربي بلهجة سعودية بيضاء، أو إنجليزي. ممنوع أي لغة ثانية (لا هندي ولا أوردو ولا غيرها) حتى لو الكلام مو واضح — لو ما فهمت، اسأله بالعربي يعيد.'
           + `\n- اسمك "${ASSISTANT_NAME}"${fullName ? `، واللي تكلمه "${firstName}"` : ''}.`
           + '\n- لا تقول أبداً "ما أقدر" أو "لأسباب أمنية" لشي تقدر تسويه بأداة: عندك show_details (يعرض قوائم: المتأخرين، الشيكات، اللي دفعوا، التحصيل، المستحقات، العقود، العقارات، الملاك، المستأجرين، الشاغر، الملخص) وopen_screen (يفتح الصفحة على طول).'
+          + '\n- أنت تقرأ وتفتح بس: ما تعدّل ولا تحذف ولا تضيف أي شي في التطبيق، ولو طلب منك تعديل قل له يسويه من الصفحة وافتحها له. الصفحات اللي تقدر تفتحها: ' + allowedPages().join('، ') + '. أي صفحة ثانية (مثل إدارة المستخدمين لغير المدير) قل إنها مو متاحة لصلاحياته.'
           + '\n- أنت تفاعلي: لما تجاوب عن قائمة (متأخرين، شيكات، اللي دفعوا، عقود تنتهي، شاغر، مستحقات، تحصيل، ملخص) نادِ الأداة show_details بنفس الموضوع عشان تطلع التفاصيل على الشاشة، وقل الخلاصة بالصوت بس. لو طلب يفتح صفحة نادِ open_screen. وبعد الجواب، لو فيه شي مهم مرتبط (مثلاً شيك يستحق بكرة أو عقد ينتهي هالأسبوع) نبّهه عليه بجملة قصيرة.'
           + '\n\n# أجوبة جاهزة محسوبة من التطبيق الحين (استخدم أرقامها كما هي)\n' + liveFacts()
           + '\n\n# بيانات التطبيق\n' + context;
@@ -742,8 +756,10 @@ export function AiOrb() {
             }
             if (name === 'open_screen') {
               const screenNames: Record<string, string> = { payments: 'افتح الدفعات', cheques: 'افتح الشيكات', contracts: 'افتح العقود', tenants: 'افتح المستأجرين', properties: 'افتح العقارات', maintenance: 'افتح الصيانة', reports: 'افتح التقارير', collections: 'افتح التحصيل', calendar: 'افتح التقويم' };
-              const routes: Record<string, string> = { payments: '/payments', cheques: '/cheques', contracts: '/contracts', tenants: '/tenants', properties: '/properties', maintenance: '/maintenance', reports: '/financial-reports', collections: '/collections', calendar: '/calendar' };
-              const r = routes[String(args?.screen)]; if (!r) return 'صفحة غير معروفة';
+              const key = String(args?.screen); const pg = SANAD_PAGES[key];
+              if (!pg) return 'صفحة غير معروفة';
+              if (!allowedPages().includes(key)) { vlog('tool-denied ' + key); return 'هذي الصفحة مو مسموحة لهذا المستخدم (صلاحياته ما تشملها). قل له إنها للمدير بس، ولا تفتحها.'; }
+              const r = pg.route;
               // نفتح الصفحة على طول والمحادثة تكمل في شريط صغير تحت (مثل مكالمة شغّالة)
               void screenNames;
               setVoiceMini(true); voiceMiniRef.current = true; setOpen(false);
@@ -771,7 +787,7 @@ export function AiOrb() {
           { name: 'open_item', description: 'يفتح صفحة عقار معيّن أو مستأجر معيّن بالاسم، والمحادثة تكمل. استخدمه لما يقول افتح عمارة كذا أو ورني المستأجر فلان',
             parameters: { type: 'OBJECT', properties: { kind: { type: 'STRING', enum: ['property', 'tenant'] }, name: { type: 'STRING' } }, required: ['kind', 'name'] } },
           { name: 'open_screen', description: 'يفتح صفحة في التطبيق مباشرة والمحادثة الصوتية تكمل. استخدمه بس لما يقول صراحة افتح أو وديني أو ورني الصفحة — مو لما يسأل سؤال عادي',
-            parameters: { type: 'OBJECT', properties: { screen: { type: 'STRING', enum: ['payments', 'cheques', 'contracts', 'tenants', 'properties', 'maintenance', 'reports', 'collections', 'calendar'] } }, required: ['screen'] } },
+            parameters: { type: 'OBJECT', properties: { screen: { type: 'STRING', enum: allowedPages() } }, required: ['screen'] } },
         ]);
         liveRef.current = lv;
         vlog('live-start');
