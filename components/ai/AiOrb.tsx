@@ -705,6 +705,7 @@ export function AiOrb() {
           + `\n- اسمك "${ASSISTANT_NAME}"${fullName ? `، واللي تكلمه "${firstName}"` : ''}.`
           + '\n- لا تقول أبداً "ما أقدر" أو "لأسباب أمنية" لشي تقدر تسويه بأداة: عندك show_details (يعرض قوائم: المتأخرين، الشيكات، اللي دفعوا، التحصيل، المستحقات، العقود، العقارات، الملاك، المستأجرين، الشاغر، الملخص) وopen_screen (يفتح الصفحة على طول).'
           + '\n- أنت تقرأ وتفتح بس: ما تعدّل ولا تحذف ولا تضيف أي شي في التطبيق، ولو طلب منك تعديل قل له يسويه من الصفحة وافتحها له. الصفحات اللي تقدر تفتحها: ' + allowedPages().join('، ') + '. أي صفحة ثانية (مثل إدارة المستخدمين لغير المدير) قل إنها مو متاحة لصلاحياته.'
+          + '\n- لا تكرر نفس الجواب مرتين أبداً، ولا تعيد كلامك بعد ما تستخدم أداة.'
           + '\n- أنت تفاعلي: لما تجاوب عن قائمة (متأخرين، شيكات، اللي دفعوا، عقود تنتهي، شاغر، مستحقات، تحصيل، ملخص) نادِ الأداة show_details بنفس الموضوع عشان تطلع التفاصيل على الشاشة، وقل الخلاصة بالصوت بس. لو طلب يفتح صفحة نادِ open_screen. وبعد الجواب، لو فيه شي مهم مرتبط (مثلاً شيك يستحق بكرة أو عقد ينتهي هالأسبوع) نبّهه عليه بجملة قصيرة.'
           + '\n\n# أجوبة جاهزة محسوبة من التطبيق الحين (استخدم أرقامها كما هي)\n' + liveFacts()
           + '\n\n# بيانات التطبيق\n' + context;
@@ -757,7 +758,9 @@ export function AiOrb() {
                 vacant: ['الشاغر والإشغال', 'الوحدات الشاغرة'], summary: ['ملخص اليوم', 'ملخص'],
               };
               const t = String(args?.topic);
-              const list = (title: string, lines: string[]) => { const text = lines.join('\n'); setVoiceCard({ title, text }); return 'انعرضت على الشاشة. ' + text.slice(0, 700); };
+              // لو المستخدم في صفحة ثانية (الشريط الصغير)، نرجّع نافذة سند عشان يشوف التفاصيل
+              const showUp = () => { if (voiceMiniRef.current) { setVoiceMini(false); voiceMiniRef.current = false; setOpen(true); } };
+              const list = (title: string, lines: string[]) => { const text = lines.join('\n'); setVoiceCard({ title, text }); showUp(); return 'انعرضت على شاشته. لا تعيد اللي قلته — لو ما قلت الخلاصة قلها بجملة وحدة، وإلا اسكت. للمعلومة: ' + text.slice(0, 600); };
               const actv = (contracts ?? []).filter((c: any) => c.status === 'active');
               if (t === 'properties') return list(`العقارات (${(properties ?? []).length})`, (properties ?? []).map((p: any) => `- ${p.name}: ${(units ?? []).filter((u: any) => u.propertyId === p.id).length} وحدة`));
               if (t === 'owners') return list(`الملاك (${(owners ?? []).length})`, (owners ?? []).map((o: any) => `- ${o.name}: ${(properties ?? []).filter((p: any) => p.ownerId === o.id).length} عقار`));
@@ -767,8 +770,8 @@ export function AiOrb() {
               const it = map[t]; if (!it) return 'موضوع غير معروف';
               const a = instantAnswer(it[1], { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
                 { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME });
-              setVoiceCard(a ? { title: it[0], text: a.text.replace(/\*\*/g, '') } : null);
-              return a ? 'انعرضت على الشاشة. ' + a.text.replace(/\*\*/g, '').slice(0, 600) : 'ما فيه بيانات';
+              setVoiceCard(a ? { title: it[0], text: a.text.replace(/\*\*/g, '') } : null); if (a) showUp();
+              return a ? 'انعرضت على شاشته. لا تعيد اللي قلته — لو ما قلت الخلاصة قلها بجملة وحدة، وإلا اسكت. للمعلومة: ' + a.text.replace(/\*\*/g, '').slice(0, 600) : 'ما فيه بيانات';
             }
             if (name === 'open_screen') {
               const screenNames: Record<string, string> = { payments: 'افتح الدفعات', cheques: 'افتح الشيكات', contracts: 'افتح العقود', tenants: 'افتح المستأجرين', properties: 'افتح العقارات', maintenance: 'افتح الصيانة', reports: 'افتح التقارير', collections: 'افتح التحصيل', calendar: 'افتح التقويم' };
@@ -780,7 +783,7 @@ export function AiOrb() {
               void screenNames;
               setVoiceMini(true); voiceMiniRef.current = true; setOpen(false);
               setTimeout(() => router.push(r as any), 50);
-              return 'انفتحت الصفحة قدامه، والمحادثة مستمرة. قل له بكلمتين إنها انفتحت.';
+              return 'انفتحت الصفحة قدامه، والمحادثة مستمرة. قل "تفضّل" بس، ولا تعيد أي كلام.';
             }
             if (name === 'open_item') {
               // يفتح عقار أو مستأجر بالاسم (أقرب تطابق)
@@ -792,7 +795,7 @@ export function AiOrb() {
               if (!best) return `ما لقيت ${kind === 'tenant' ? 'مستأجر' : 'عقار'} بهذا الاسم. الموجود: ${pool.slice(0, 15).map(x => x.name).join('، ')}`;
               setVoiceMini(true); voiceMiniRef.current = true; setOpen(false);
               setTimeout(() => router.push(`/${kind === 'tenant' ? 'tenant' : 'property'}/${best.id}` as any), 50);
-              return `انفتحت صفحة ${best.name} قدامه، والمحادثة مستمرة.`;
+              return `انفتحت صفحة ${best.name} قدامه. قل "تفضّل" بس، ولا تعيد أي كلام.`;
             }
             return 'أداة غير معروفة';
           },
