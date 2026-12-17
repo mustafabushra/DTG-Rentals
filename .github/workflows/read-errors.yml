@@ -12,8 +12,8 @@ jobs:
           q() { curl -s -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents:runQuery" -d "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"$1\",\"allDescendants\":$2}]}}"; }
           f='.[] | select(.document) | .document | {id:(.name|split("/")|.[-3:]|join("/")), f:(.fields|with_entries(.value=(.value|(.stringValue // .integerValue // .booleanValue // .timestampValue // "obj"))))}'
           K=$(curl -s -H "Authorization: Bearer $AT" "https://firestore.googleapis.com/v1/projects/dtg-rentals/databases/(default)/documents/orgs/main/settings/assistant" | jq -r '.fields.apiKey.stringValue // empty')
-          curl -s "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=$K" | jq -r '.models[] | select(.supportedGenerationMethods | index("bidiGenerateContent")) | "LIVE \(.name) \(.supportedGenerationMethods|join(","))"'
-          q errorLogs true | jq -c "$f | select(((.f.at // \"\")|tostring) > \"2026-12-17T01:00\") | select((.f.where // \"\") == \"sanad-voice\") | {at:.f.at, m:(.f.message|tostring|.[0:300])}" | sort | tail -12
+          pip install -q websockets >/dev/null 2>&1
+          K="$K" python3 live_test.py
           date -u +"NOW %Y-%m-%dT%H:%M:%SZ ms=%s000"
           exit 0
       - uses: actions/upload-artifact@v4
