@@ -125,6 +125,8 @@ function countTokens(n: number, one: string, many: string): string[] | null {
   const nt = numTokens(n); if (!nt) return null;
   return n === 1 ? [one, ...nt] : n >= 2 && n <= 10 ? [...nt, many] : [...nt, one];
 }
+/** عدد صغير بجملة مسجّلة كاملة (أطبع من التركيب): 1 ⇒ one، 2 ⇒ two، غير كذا ⇒ التركيب العادي */
+const small = (n: number, one: string, two: string, other: string[] | null): string[] | null => (n === 1 ? [one] : n === 2 ? [two] : other);
 const seq = (...parts: (string | string[] | null)[]): string[] | undefined =>
   parts.some(p => p === null) ? undefined : (parts as (string | string[])[]).flat();
 
@@ -203,7 +205,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     } else lines.push('ما فيه شيكات لازم تتودع اليوم.');
     if (week.length) lines.push(`وخلال الأسبوع ${plural(week.length, 'شيك واحد', 'شيكين', 'شيكات', 'شيك')} بمبلغ ${sumByCur(week, r => r.amount, r => r.currency, def)}.`);
     if (bounced.length) lines.push(`وانتبه: ${plural(bounced.length, 'شيك مرتد واحد', 'شيكين مرتدين', 'شيكات مرتدة', 'شيك مرتد')} (${bounced.slice(0, 3).map(r => r.tenantName).join('، ')}).`);
-    return { intent: 'cheques', voice: 'show_cheques', say: due.length ? seq('parts/you_have', countTokens(due.length, 'words/cheque', 'words/cheques'), 'parts/total_of', amountTokens(due, r => r.amount, r => r.currency, def), 'details_below') : undefined, text: lines.join('\n') };
+    return { intent: 'cheques', voice: 'show_cheques', say: due.length ? seq(small(due.length, 'x/t_cheque_1', 'x/t_cheque_2', seq('parts/you_have', countTokens(due.length, 'words/cheque', 'words/cheques')) ?? null), 'parts/total_of', amountTokens(due, r => r.amount, r => r.currency, def), 'details_below') : undefined, text: lines.join('\n') };
   }
 
   // ── المتأخرات ──
@@ -214,7 +216,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     const lines = [`فيه ${plural(rows.length, 'مستأجر واحد متأخر', 'مستأجرين متأخرين', 'مستأجرين متأخرين', 'مستأجر متأخر')} بمبلغ ${sumByCur(rows, r => r.totalDue, r => r.currency, def)}:`];
     rows.slice(0, 6).forEach(r => lines.push(`- ${r.tenantName} (${r.propertyName} وحدة ${r.unitNumber}): ${money(r.totalDue)} ${curName(r.currency || def)}، متأخر ${r.maxDaysOverdue} يوم`));
     if (rows.length > 6) lines.push(`والباقي ${rows.length - 6} تلقاهم في صفحة التحصيل.`);
-    return { intent: 'overdue', voice: 'show_overdue', say: seq('parts/you_have', countTokens(rows.length, 'words/overdue_one', 'words/overdue_many'), 'parts/total_of', amountTokens(rows, r => r.totalDue, r => r.currency, def), 'details_below'), text: lines.join('\n') };
+    return { intent: 'overdue', voice: 'show_overdue', say: seq(small(rows.length, 'x/t_overdue_1', 'x/t_overdue_2', seq('parts/you_have', countTokens(rows.length, 'words/overdue_one', 'words/overdue_many')) ?? null), 'parts/total_of', amountTokens(rows, r => r.totalDue, r => r.currency, def), 'details_below'), text: lines.join('\n') };
   }
 
   // ── العقود اللي تنتهي / التجديد ──
@@ -229,7 +231,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
       soon.slice(0, 6).forEach(r => lines.push(`- ${r.tenantName} (${r.propertyName} وحدة ${r.unitNumber}): ينتهي ${dateAr(r.endDate)}، باقي ${r.daysLeft} يوم`));
     }
     if (expired.length) lines.push(`وفيه ${plural(expired.length, 'عقد واحد خلص تاريخه', 'عقدين خلص تاريخهم', 'عقود خلص تاريخها', 'عقد خلص تاريخه')} ويحتاج قرار (تجديد أو إغلاق).`);
-    return { intent: 'renewals', voice: 'show_contracts_ending', say: soon.length ? seq('parts/you_have', countTokens(soon.length, 'words/contract', 'words/contracts'), 'parts/ending_in_two_months', 'details_below') : undefined, text: lines.join('\n') };
+    return { intent: 'renewals', voice: 'show_contracts_ending', say: soon.length ? (soon.length <= 2 ? seq(small(soon.length, 'x/t_contract_1', 'x/t_contract_2', null), 'details_below') : seq('parts/you_have', countTokens(soon.length, 'words/contract', 'words/contracts'), 'parts/ending_in_two_months', 'details_below')) : undefined, text: lines.join('\n') };
   }
 
   // ── مين دفع / كم واحد دفع (هذا الشهر، الشهر اللي فات، السنة) ──
@@ -245,12 +247,12 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     const tid = (cid?: string) => contracts.find(c => c.id === cid)?.tenantId || '';
     const byTenant = new Map<string, typeof paid>();
     for (const p of paid) { const k = tid(p.contractId); if (!byTenant.has(k)) byTenant.set(k, []); byTenant.get(k)!.push(p); }
-    if (!paid.length) return { intent: 'paid', voice: 'show_collection_month', text: `ما سجّل أحد دفعة ${label} للحين.` };
+    if (!paid.length) return { intent: 'paid', voice: 'show_collection_month', say: year || lastMonth ? undefined : ['x/cut_none_paid'], text: `ما سجّل أحد دفعة ${label} للحين.` };
     const lines = [`${plural(byTenant.size, 'مستأجر واحد دفع', 'مستأجرين دفعوا', 'مستأجرين دفعوا', 'مستأجر دفعوا')} ${label}، بإجمالي ${sumByCur(paid, p => p.amount, p => p.currency, def)}:`];
     [...byTenant.entries()].slice(0, 8).forEach(([k, ps]) => lines.push(`- ${tenants.find(t => t.id === k)?.name || 'مستأجر'}: ${sumByCur(ps, p => p.amount, p => p.currency, def)}`));
     if (byTenant.size > 8) lines.push(`و${byTenant.size - 8} غيرهم.`);
     return { intent: 'paid', voice: year ? 'show_collection_year' : lastMonth ? 'show_collection_last_month' : 'show_collection_month',
-      say: seq('parts/you_have', countTokens(byTenant.size, 'words/tenant', 'words/tenants'), 'parts/total_of', amountTokens(paid, p => p.amount, p => p.currency, def), 'details_below'), text: lines.join('\n') };
+      say: seq(year || lastMonth ? seq('parts/you_have', countTokens(byTenant.size, 'words/tenant', 'words/tenants'), 'x/w_paid_many') ?? null : small(byTenant.size, 'x/t_paid_1', 'x/t_paid_2', seq(countTokens(byTenant.size, 'words/tenant', 'words/tenants'), 'x/w_paid_many', 'x/w_this_month') ?? null), 'parts/total_of', amountTokens(paid, p => p.amount, p => p.currency, def), 'details_below'), text: lines.join('\n') };
   }
 
   // ── تحصيل الشهر / الدخل ──
@@ -297,7 +299,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
       vacant.slice(0, 8).forEach(u => lines.push(`- ${properties.find(p => p.id === u.propertyId)?.name ?? '—'} وحدة ${u.number}`));
       if (vacant.length > 8) lines.push(`و${vacant.length - 8} غيرها.`);
     }
-    return { intent: 'occupancy', voice: 'show_vacant', say: !units.length ? undefined : !vacant.length ? ['all_rented'] : seq('parts/occupancy_rate', numTokens(occ), 'parts/percent', AND, countTokens(vacant.length, 'words/unit', 'words/units'), 'words/vacant'), text: lines.join('\n') };
+    return { intent: 'occupancy', voice: 'show_vacant', say: !units.length ? undefined : !vacant.length ? ['all_rented'] : vacant.length <= 2 ? seq(small(vacant.length, 'x/t_vacant_1', 'x/t_vacant_2', null), 'parts/occupancy_rate', numTokens(occ), 'parts/percent') : seq('parts/occupancy_rate', numTokens(occ), 'parts/percent', AND, countTokens(vacant.length, 'words/unit', 'words/units'), 'words/vacant'), text: lines.join('\n') };
   }
 
   // ── أعداد ──

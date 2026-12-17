@@ -34,7 +34,20 @@ export function unlockClips() {
 }
 
 /** يشغّل جملة ويرجع لما تخلص. false = ما انشغّلت (الجوال رفض أو الملف ما انحمّل) */
-export function playClip(k: SanadClip): Promise<boolean> { return playSrc(url(k), 8000); }
+// صيغ بديلة لنفس الجملة (التسجيل الثاني) — عشان سند ما يعيد نفس الكلمة كل مرة
+const VARIANTS: Partial<Record<string, string[]>> = {
+  greeting: ['greeting', 'greeting', 'x/greet_2', 'x/greet_3', 'x/greet_4'],
+  salam_reply: ['salam_reply', 'x/salam_2'],
+  welcome: ['welcome', 'x/welcome_2', 'x/welcome_3', 'x/welcome_4'],
+  fine: ['fine', 'x/fine_2'],
+  let_me_see: ['let_me_see', 'x/wait_2', 'x/wait_3'],
+  one_second: ['one_second', 'x/wait_4'],
+  not_understood: ['not_understood', 'x/notund_2', 'x/notund_3', 'x/notund_4'],
+  show_answer: ['show_answer', 'x/screen_2', 'x/screen_3'],
+  details_below: ['details_below', 'x/below_2', 'x/below_3', 'x/below_4'],
+};
+const pick = (k: string) => { const v = VARIANTS[k]; return v ? v[Math.floor(Math.random() * v.length)] : k; };
+export function playClip(k: SanadClip | string): Promise<boolean> { return playSrc(`/sanad/${pick(k)}.mp3`, 8000); }
 
 function playSrc(src: string, maxMs: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -71,7 +84,12 @@ async function bytesOf(path: string): Promise<ArrayBuffer> {
 /** يبني ملف صوت واحد من قطع ورا بعض */
 export async function buildSequence(tokens: string[]): Promise<Blob> {
   // الجملة الختامية (بدون "/") تجي من seq/ وقبلها سكتة قصيرة
-  const paths = tokens.flatMap((t, i) => (t.includes('/') ? [t] : i ? ['seq/gap', `seq/${t}`] : [`seq/${t}`]));
+  // جمل ختامية (التفاصيل تحت...) قبلها سكتة قصيرة؛ والقديمة منها مخزّنة في seq/
+  const tail = (t: string) => !t.includes('/') || /^x\/(below|cut|q)_/.test(t);
+  const paths = tokens.map(t => (t === 'details_below' ? pick(t) : t)).flatMap((t, i) => {
+    const p = t.includes('/') ? t : `seq/${t}`;
+    return i && tail(t) ? ['seq/gap', p] : [p];
+  });
   const parts = await Promise.all(paths.map(bytesOf));
   return new Blob(parts, { type: 'audio/mpeg' });
 }
