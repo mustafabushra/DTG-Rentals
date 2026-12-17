@@ -216,7 +216,11 @@ export default function FinancialReportsScreen() {
 
   // ── Per-country breakdown (for "الدول" tab) ────────────────────────────────
   const byCountry = useMemo(() => {
-    const now    = new Date();
+    const today0 = new Date();
+    let now = today0;
+    if (selMonth) { const [yy, mm] = selMonth.split('-').map(Number); const last = new Date(yy, mm, 0, 12); now = last < today0 ? last : today0; }
+    const months = selMonth ? 1 : monthsSel;
+    const periodEnd = now.toISOString().split('T')[0];
     const pad    = (n: number) => String(n).padStart(2, '0');
     const cutoff = new Date(now.getFullYear(), now.getMonth() - months + 1, 1).toISOString().split('T')[0];
     const periodEndExcl = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate() + 1)}`;
@@ -230,7 +234,7 @@ export default function FinancialReportsScreen() {
       const revenue   = cContracts.filter(c => c.status === 'active')
         .reduce((s, c) => s + Math.round(c.annualValue / 12 * months), 0)
         + BookingService.revenueForPeriod(cBookings, cutoff, periodEndExcl);
-      const collected = cPayments.filter(p => p.status === 'paid' && (p.paidDate ?? '') >= cutoff)
+      const collected = cPayments.filter(p => p.status === 'paid' && (p.paidDate ?? '') >= cutoff && (!selMonth || (p.paidDate ?? '') <= periodEnd))
         .reduce((s, p) => s + p.amount, 0)
         + cBookings
           .filter(b => b.status === 'confirmed' && BookingService.nightsInPeriod(b, cutoff, periodEndExcl) > 0)
@@ -250,7 +254,7 @@ export default function FinancialReportsScreen() {
       };
     }).filter(c => c.propCount > 0 || c.contractCount > 0)
       .sort((a, b) => b.revenue - a.revenue);
-  }, [activeCurrencies, contracts, payments, properties, units, bookings, months]);
+  }, [activeCurrencies, contracts, payments, properties, units, bookings, monthsSel, selMonth]);
 
   const maxBar = Math.max(...stats.barData.map(d => d.value), 1);
 
