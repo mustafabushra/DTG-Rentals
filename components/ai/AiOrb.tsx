@@ -512,6 +512,9 @@ export function AiOrb() {
             setVoiceState('thinking'); setVoiceLive('');
             const b64: string = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] ?? ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
             q = (await transcribeAudio(b64, blob.type)) || '';
+            // ضجّة اتحوّلت لكلام وهمي ("00:00"، "اشتركوا في القناة"...) = كأنه ما تكلم أحد
+            const qn = q.replace(/[\s\-–—.،,؟?!:0-9٠-٩]/g, '');
+            if (qn.length < 3 || /اشترك|المشاهده|المشاهدة|موسيقى|ترجمة|نانسي|لو سمحتي/.test(q)) { vlog('junk ' + q.slice(0, 20)); q = ''; }
           }
           vlog('mic-text ' + q.length + (blob ? '' : ' silent'));
         } catch (e: any) { vlog('mic-fail ' + String(e?.name || e?.message || e).slice(0, 40)); listenStopRef.current = null; closeMic(micRef.current); micRef.current = null; usedMic = false; }

@@ -267,7 +267,7 @@ export function recordTurn(m: OpenMic, onLevel?: (loud: boolean) => void): { pro
     let heard = false, aborted = false, lastLoud = Date.now(), timer: any = null; const t0 = Date.now();
     const buf = new Float32Array(1024);
     // مستوى الهدوء نقيسه أول نص ثانية ونعتبر الكلام اللي فوقه بوضوح
-    let floor = 0.01, samples = 0;
+    let floor = 0.01, samples = 0, loudMs = 0;
     const end = () => { clearInterval(timer); try { if (mr.state !== 'inactive') mr.stop(); } catch {} };
     mr.ondataavailable = (e: any) => { if (e.data?.size) chunks.push(e.data); };
     mr.onstop = () => resolve(aborted || !heard || !chunks.length ? null : new Blob(chunks, { type: mr.mimeType || mime || 'audio/mp4' }));
@@ -282,7 +282,8 @@ export function recordTurn(m: OpenMic, onLevel?: (loud: boolean) => void): { pro
         const rms = Math.sqrt(sum / buf.length);
         if (now - t0 < 500) { floor = (floor * samples + rms) / (samples + 1); samples++; onLevel?.(false); return; }
         const loud = rms > Math.max(0.02, floor * 3);
-        if (loud) { heard = true; lastLoud = now; }
+        // كلام = ثلث ثانية صوت عالي على الأقل (مو طقّة أو نفَس)
+        if (loud) { loudMs += 100; lastLoud = now; if (loudMs >= 300) heard = true; }
         onLevel?.(loud);
         if (heard && now - lastLoud > 850) return end();
       } else if (now - t0 > 5000) { heard = true; return end(); }
