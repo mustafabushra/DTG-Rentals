@@ -359,8 +359,10 @@ export function AiOrb() {
       const unitLine = (u: any) => {
         const c = C.find((c: any) => c.unitId === u.id && c.status === 'active');
         const tn = c ? T.find((t: any) => t.id === c.tenantId)?.name : '';
-        const cur = u.currency || P.find((p: any) => p.id === u.propertyId)?.currency || '';
-        return `وحدة ${u.number} في ${pName(u.propertyId)}${u.annualRent ? ` (إيجار سنوي ${Math.round(u.annualRent).toLocaleString('en-US')} ${cur})` : ''}${tn ? `، المستأجر ${tn}` : '، فاضية'}`;
+        // المبلغ الحقيقي من العقد الشغّال (قيمة الوحدة السنوية = الشهري × 12 وممكن تزيد كسور)
+        const cur = c?.currency || u.currency || P.find((p: any) => p.id === u.propertyId)?.currency || '';
+        const yr = Number(c?.annualValue) || Number(u.annualRent) || 0;
+        return `وحدة ${u.number} في ${pName(u.propertyId)}${yr ? ` (إيجار سنوي ${Math.round(yr).toLocaleString('en-US')} ${cur})` : ''}${tn ? `، المستأجر ${tn}` : '، فاضية'}`;
       };
       return (owners ?? []).map((o: any) => {
         const legal = P.filter((p: any) => p.ownerId === o.id);

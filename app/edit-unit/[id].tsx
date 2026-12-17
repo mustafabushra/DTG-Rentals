@@ -101,7 +101,8 @@ export default function EditUnitScreen() {
     updateUnit(id, {
       number: form.number.trim(), type: form.type as UnitType,
       floor: Number(form.floor), area: Number(form.area),
-      monthlyRent: monthly, annualRent: monthly * 12,
+      // الإيجار السنوي: لو الشهري ما تغيّر نخلي السنوي الأصلي (65,000 ÷ 12 = 5,417 → × 12 = 65,004 كان يزيد 4)
+      monthlyRent: monthly, annualRent: (unit && monthly === unit.monthlyRent && unit.annualRent) ? unit.annualRent : monthly * 12,
       currency: form.currency || undefined,
       description: form.description.trim(), features: selectedFeatures,
       ownerId: form.ownerId || undefined,
