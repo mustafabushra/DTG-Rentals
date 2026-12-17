@@ -3,6 +3,7 @@
  * و"المزيد" يفتح القائمة الكاملة. يظهر في صفحات الأقسام فقط، ويختفي
  * داخل التفاصيل والنماذج عشان ما يغطي أزرار الحفظ.
  */
+import { useSnow } from '../ui/SnowOverlay';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
@@ -39,6 +40,7 @@ export function WebBottomBar() {
   const modules = systemSettings.modules;
 
   const gap = useBottomGap();
+  const snow = useSnow();
   if (!shouldShowBottomBar(pathname)) return null;
 
   // لو النظام قاصّ جزء من تحت (يرسمه بلون الصفحة)، هذا الجزء أصلاً مكان خط الرجوع ⇒ ما نضيف حشوة فوقه
@@ -84,12 +86,16 @@ export function WebBottomBar() {
         <Tab key={i.key} item={i} active={!drawerOpen && !!i.nav && isNavActive(i.nav, pathname)} onPress={() => router.navigate(i.key as any)} />
       ))}
       <Tab item={{ key: 'more', icon: 'menu-outline', label: 'المزيد' }} active={moreActive} onPress={toggle} />
+      {snow && <View pointerEvents="none" {...({ dataSet: { snow: 'frost' } } as any)} style={styles.frost} />}
+      {snow && <View pointerEvents="none" {...({ dataSet: { snow: 'cap' } } as any)} style={styles.cap} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', borderTopWidth: 1, height: 60 },
+  cap: { position: 'absolute', top: -10, left: 6, right: 6, height: 11 },
+  frost: { position: 'absolute', top: 0, left: 0, right: 0, height: 46, opacity: 0.8 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingBottom: 4 },
   indicator: { position: 'absolute', top: 0, width: 28, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
   label: { fontSize: 11 },

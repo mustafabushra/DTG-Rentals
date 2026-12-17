@@ -21,7 +21,7 @@ import { startLive } from '../../lib/geminiLive';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import { voiceSupported, createSpeaker, listenOnce, sayQuick, recordOnce, openMic, closeMic, recordTurn, type OpenMic } from '../../lib/voiceTalk';
 import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
-import { snowEnabled, setSnowEnabled, SNOW_CAP_BG, SNOW_EVT } from '../ui/SnowOverlay';
+import { snowEnabled, setSnowEnabled, SNOW_EVT } from '../ui/SnowOverlay';
 import { playClip, playBlob, playSequence, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
@@ -1080,7 +1080,7 @@ export function AiOrb() {
             )}
             <View style={[s.inputRow, { borderColor: rec === 'recording' ? colors.danger : colors.border, backgroundColor: colors.card }]}>
               {snowOn && <View pointerEvents="none" nativeID="dtg-frost" style={s.frost} />}
-              {snowOn && <View pointerEvents="none" nativeID="dtg-snowcap" style={[s.snowCap, { backgroundImage: SNOW_CAP_BG } as any]} />}
+              {snowOn && <View pointerEvents="none" nativeID="dtg-snowcap" style={s.snowCap} />}
               {rec !== 'idle' ? (
                 <View style={[s.recInfo]}>
                   {rec === 'recording' ? (
@@ -1210,7 +1210,7 @@ const s = StyleSheet.create({
   actText: { fontSize: 12, fontWeight: '600' },
   notice: { borderRadius: 14, padding: 14, gap: 6 },
   noticeTitle: { fontSize: 15, fontWeight: '700', textAlign: 'right' },
-  snowCap: { position: 'absolute', top: -9, left: 22, right: 22, height: 11, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' } as any,
+  snowCap: { position: 'absolute', top: -11, left: 16, right: 16, height: 13 },
   frost: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 36, overflow: 'hidden' },
   snowChip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginHorizontal: 20, marginBottom: 14, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1 },
   snowChipText: { fontSize: 13, fontWeight: '600' },

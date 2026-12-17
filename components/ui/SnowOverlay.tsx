@@ -3,7 +3,7 @@
  * تنطفي من الإعدادات ← "ثلج الشتاء" (ينحفظ على الجهاز). ما تشتغل لو الجهاز طالب تقليل الحركة.
  * كل الشغل داخل useEffect واحد ويرسم خارج React (عنصر في body)، والمكوّن يرجع null دايماً.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { useAppTheme } from '../../hooks/useAppTheme';
 
@@ -19,6 +19,18 @@ export function snowEnabled(): boolean {
 }
 export function setSnowEnabled(on: boolean) {
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); window.dispatchEvent(new Event(EVT)); } catch { /* تخزين مقفول */ }
+}
+
+/** الثلج شغّال الحين؟ (يتحدّث لما ينطفي من الإعدادات أو زر الإخفاء) */
+export function useSnow(): boolean {
+  const [on, setOn] = useState(() => snowEnabled());
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const f = () => setOn(snowEnabled());
+    window.addEventListener(EVT, f);
+    return () => window.removeEventListener(EVT, f);
+  }, []);
+  return on;
 }
 
 /** حافة ثلج فوق خانة الكتابة (صورة SVG كخلفية) */
@@ -38,13 +50,17 @@ export function SnowOverlay() {
     if (!document.getElementById('dtg-snow-css')) {
       const g = document.createElement('style'); g.id = 'dtg-snow-css';
       const speck = (x: string, y: string) => `radial-gradient(circle at ${x} ${y}, rgba(235,243,252,.55) 0, rgba(235,243,252,.18) 18px, transparent 46px)`;
-      g.textContent = '@keyframes dtgCap{0%{transform:scaleY(.25);opacity:.6}100%{transform:scaleY(1);opacity:1}}'
-        + '#dtg-snowcap{transform-origin:50% 100%;animation:dtgCap 40s ease-out forwards;filter:drop-shadow(0 1px 1px rgba(70,100,140,.35))}'
-        + `#dtg-frost{background:${speck('0%', '100%')},${speck('100%', '100%')},${speck('100%', '0%')};`
-        + 'mask-image:radial-gradient(circle,#000 0.8px,transparent 1.3px);-webkit-mask-image:radial-gradient(circle,#000 0.8px,transparent 1.3px);'
-        + 'mask-size:5px 5px;-webkit-mask-size:5px 5px;opacity:.9}';
+      void speck;
+      // مثل جوجل: كومة ثلج فوق الحافة تكبر مع الوقت، وصقيع (بلورات + ذرات) يزحف من الحافة العلوية والزوايا
+      g.textContent = '@keyframes dtgCap{0%{transform:scaleY(.2);opacity:.5}100%{transform:scaleY(1);opacity:1}}'
+        + '@keyframes dtgFrost{0%{opacity:0}100%{opacity:1}}'
+        + '#dtg-snowcap,[data-snow="cap"]{background:url(/snow/cap.svg) 0 0/100% 100% no-repeat!important;border-radius:9px 9px 0 0;transform-origin:50% 100%;animation:dtgCap 40s ease-out forwards;pointer-events:none}'
+        + 'html[data-snow-theme="light"] #dtg-snowcap,html[data-snow-theme="light"] [data-snow="cap"]{filter:drop-shadow(0 1px 1px rgba(60,90,130,.5))}'
+        + '#dtg-frost,[data-snow="frost"]{background:url(/snow/frost-dark.svg) 0 0/100% 100% no-repeat;animation:dtgFrost 25s ease-out forwards;pointer-events:none}'
+        + 'html[data-snow-theme="light"] #dtg-frost,html[data-snow-theme="light"] [data-snow="frost"]{background-image:url(/snow/frost-light.svg)}';
       document.head.appendChild(g);
     }
+    try { document.documentElement.setAttribute('data-snow-theme', dark ? 'dark' : 'light'); } catch {}
     let host: HTMLDivElement | null = null;
     const draw = () => {
       host?.remove(); host = null;
