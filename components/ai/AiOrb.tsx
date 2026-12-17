@@ -426,7 +426,8 @@ export function AiOrb() {
       opts?.onSpeech?.(full);
       scrollRef.current?.scrollToEnd({ animated: false });
     };
-    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + userRuleFor(), context, question: q, history, onDelta });
+    const VOICE_RULES = voiceOnRef.current ? '\n\nأنت الحين في محادثة صوتية: جاوب مثل واحد يتكلم، بلهجة سعودية بيضاء، بجملة أو جملتين قصيرتين بس. بدون نقاط ولا قوائم ولا رموز ولا عناوين. قرّب المبالغ الكبيرة ("حوالي مليون وثمنمية ألف"). لو المعلومة مو موجودة قل وش الموجود بدلها بجملة وحدة، ولا تقول "البيانات الحالية". لا تبدأ بالسلام أو الاسم.' : '';
+    const res = await askAI({ system: ASSISTANT_SYSTEM + EXTRA_RULES + VOICE_RULES + userRuleFor(), context, question: q, history, onDelta });
     setBusy(false); setStreamLive(false); busyRef.current = false;
     if (res.ok) {
       if (history.length === 0 && ctxHash) storeAnswer(uid, q, ctxHash, res.answer);
@@ -489,7 +490,7 @@ export function AiOrb() {
           const blob = await r.promise;
           listenStopRef.current = null;
           if (!blob) { vlog('rec-empty'); return ''; }
-          setVoiceState('thinking'); setVoiceLive('أكتب اللي قلته…');
+          setVoiceState('thinking'); setVoiceLive('');
           const b64: string = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] ?? ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
           const t = await transcribeAudio(b64, blob.type);
           vlog('rec-text ' + (t ? t.length : 0));
@@ -508,7 +509,7 @@ export function AiOrb() {
           const blob = await r.promise;
           listenStopRef.current = null;
           if (blob && voiceOnRef.current) {
-            setVoiceState('thinking'); setVoiceLive('أكتب اللي قلته…');
+            setVoiceState('thinking'); setVoiceLive('');
             const b64: string = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] ?? ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
             q = (await transcribeAudio(b64, blob.type)) || '';
           }

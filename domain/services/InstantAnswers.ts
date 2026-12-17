@@ -207,7 +207,7 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
   }
 
   // ── المتأخرات ──
-  if (has(n, 'متاخر', 'ما دفع', 'مادفع', 'ما سدد', 'ماسدد', 'تاخير', 'المديون', 'مطلوب منهم', 'لم يدفع')) {
+  if (has(n, 'متاخر', 'ما دفع', 'مادفع', 'ما سدد', 'ماسدد', 'تاخير', 'المديون', 'مديون', 'مطلوب منهم', 'لم يدفع', 'ما حول', 'ما حولو', 'عليهم فلوس', 'عليهم مبالغ', 'باقي عليهم', 'المتعثر', 'متعثر')) {
     const rows = CollectionService.buildRows({ payments, contracts, tenants, units, properties }, { today, upcomingDays: 0 })
       .filter(r => r.maxDaysOverdue > 0).sort((a, b) => b.maxDaysOverdue - a.maxDaysOverdue);
     if (!rows.length) return { intent: 'overdue', voice: 'no_overdue', text: `ما فيه أي متأخرات ${hi}، الكل مسدد لين اليوم.`.replace('  ', ' ') };
@@ -232,8 +232,29 @@ export function instantAnswer(question: string, data: InstantData, opts: Instant
     return { intent: 'renewals', voice: 'show_contracts_ending', say: soon.length ? seq('parts/you_have', countTokens(soon.length, 'words/contract', 'words/contracts'), 'parts/ending_in_two_months', 'details_below') : undefined, text: lines.join('\n') };
   }
 
+  // ── مين دفع / كم واحد دفع (هذا الشهر، الشهر اللي فات، السنة) ──
+  if (has(n, 'دفعوا', 'دفعو', 'سددوا', 'سددو', 'مين دفع', 'من دفع', 'اللي دفع', 'كم واحد دفع', 'كم شخص دفع', 'الناس اللي دفع', 'المستاجرين اللي دفع', 'حولوا', 'حولو')) {
+    const lastMonth = has(n, 'الشهر الماضي', 'الشهر اللي فات', 'الشهر الفايت');
+    const year = has(n, 'السنه', 'هالسنه', 'العام');
+    const d = new Date(today + 'T00:00:00Z');
+    if (lastMonth) d.setUTCMonth(d.getUTCMonth() - 1);
+    const ym = d.toISOString().slice(0, 7);
+    const inPeriod = (iso?: string) => !!iso && (year ? iso.slice(0, 4) === today.slice(0, 4) : iso.slice(0, 7) === ym);
+    const label = year ? `سنة ${today.slice(0, 4)}` : lastMonth ? `شهر ${MONTHS[d.getUTCMonth()]}` : 'هذا الشهر';
+    const paid = payments.filter(p => p.status === 'paid' && inPeriod(p.paidDate || p.dueDate));
+    const tid = (cid?: string) => contracts.find(c => c.id === cid)?.tenantId || '';
+    const byTenant = new Map<string, typeof paid>();
+    for (const p of paid) { const k = tid(p.contractId); if (!byTenant.has(k)) byTenant.set(k, []); byTenant.get(k)!.push(p); }
+    if (!paid.length) return { intent: 'paid', voice: 'show_collection_month', text: `ما سجّل أحد دفعة ${label} للحين.` };
+    const lines = [`${plural(byTenant.size, 'مستأجر واحد دفع', 'مستأجرين دفعوا', 'مستأجرين دفعوا', 'مستأجر دفعوا')} ${label}، بإجمالي ${sumByCur(paid, p => p.amount, p => p.currency, def)}:`];
+    [...byTenant.entries()].slice(0, 8).forEach(([k, ps]) => lines.push(`- ${tenants.find(t => t.id === k)?.name || 'مستأجر'}: ${sumByCur(ps, p => p.amount, p => p.currency, def)}`));
+    if (byTenant.size > 8) lines.push(`و${byTenant.size - 8} غيرهم.`);
+    return { intent: 'paid', voice: year ? 'show_collection_year' : lastMonth ? 'show_collection_last_month' : 'show_collection_month',
+      say: seq('parts/you_have', countTokens(byTenant.size, 'words/tenant', 'words/tenants'), 'parts/total_of', amountTokens(paid, p => p.amount, p => p.currency, def), 'details_below'), text: lines.join('\n') };
+  }
+
   // ── تحصيل الشهر / الدخل ──
-  if (has(n, 'حصلنا', 'تحصيل', 'محصل', 'انحصل', 'دخل', 'ايجار', 'الايراد', 'ايراد', 'استلمنا', 'جانا', 'كم دخل')) {
+  if (has(n, 'حصلنا', 'تحصيل', 'محصل', 'انحصل', 'دخل', 'ايجار', 'الايراد', 'ايراد', 'استلمنا', 'جانا', 'كم دخل', 'المحصل', 'قبضنا', 'كم جمعنا', 'الفلوس اللي جت', 'الدخل')) {
     const lastMonth = has(n, 'الشهر الماضي', 'الشهر اللي فات', 'الشهر الفايت');
     const year = has(n, 'السنه', 'هالسنه', 'العام');
     const d = new Date(today + 'T00:00:00Z');
