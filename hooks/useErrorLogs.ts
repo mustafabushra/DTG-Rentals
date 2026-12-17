@@ -19,7 +19,11 @@ export function useErrorLogs() {
     try {
       const rows = (await getAll(getActiveOrgId(), 'errorLogs')) as any[];
       const m = new Map<string, ErrorGroup>();
-      for (const r of rows) {
+      for (const r0 of rows) {
+        // سجلات التشخيص (سند) مو أخطاء — ما تنعد ولا تطلع للمدير
+        if (r0.where === 'ai-perf' || r0.where === 'sanad-miss' || r0.where === 'sanad-voice') continue;
+        const msg = typeof r0.message === 'string' ? r0.message : (() => { try { return JSON.stringify(r0.message); } catch { return String(r0.message); } })();
+        const r = { ...r0, message: msg || '' };
         const g = m.get(r.fingerprint) ?? { fingerprint: r.fingerprint, where: r.where, message: r.message, code: r.code, stack: r.stack,
           count: 0, lastAt: r.at, firstAt: r.at, users: [] as string[], pages: [] as string[], ids: [] as string[] } as ErrorGroup;
         g.count++; g.ids.push(r.id);

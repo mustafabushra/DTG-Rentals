@@ -11,6 +11,7 @@ import { KPICard } from '../../components/ui/KPICard';
 import { ListSkeleton, StatSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { formatCurrency, formatDate } from '../../data/mockData';
+import { convertToSAR } from '../../utils/currency';
 import { useScreenSize } from '../../hooks/useScreenSize';
 import { useSidebar } from '../../context/SidebarContext';
 import { trackScreen } from '../../lib/analytics';
@@ -487,6 +488,13 @@ export default function DashboardScreen() {
   const visibleAlert = smartAlert && !dismissedAlerts.has(smartAlert.id) ? smartAlert : null;
 
   // ── يحتاج انتباهك: بنود تتطلب إجراءً، مرتبة بالأولوية ─────────────────────
+  const payCur = (p: any): string => {
+    if (p.currency) return p.currency;
+    const c = contracts.find((x: any) => x.id === p.contractId); if (!c) return 'SAR';
+    if ((c as any).currency) return (c as any).currency;
+    const u = units.find((x: any) => x.id === c.unitId); const pr = u ? properties.find((x: any) => x.id === u.propertyId) : null;
+    return (pr as any)?.currency ?? 'SAR';
+  };
   const attentionItems = useMemo((): AttentionItem[] => {
     const items: AttentionItem[] = [];
     const overdue = payments.filter(p => p.status === 'overdue');
@@ -496,7 +504,8 @@ export default function DashboardScreen() {
         key: 'overdue', tone: 'danger', icon: 'alert-circle-outline',
         title: `${overdue.length} ${overdue.length === 1 ? 'دفعة متأخرة' : 'دفعات متأخرة'}`,
         detail: `أقدمها مستحقة منذ ${formatDate(oldest.dueDate)}`,
-        amount: overdue.reduce((s, p) => s + (p.amount || 0), 0),
+        // كل دفعة تتحوّل للريال بسعر الصرف قبل الجمع (الدرهم والجنيه غير الريال)
+        amount: Math.round(overdue.reduce((s, p) => s + convertToSAR(p.amount || 0, payCur(p)), 0)),
         route: '/collections',
       });
     }
@@ -506,7 +515,7 @@ export default function DashboardScreen() {
         key: 'due', tone: 'warning', icon: 'time-outline',
         title: `${dueToday.length} ${dueToday.length === 1 ? 'دفعة مستحقة اليوم' : 'دفعات مستحقة اليوم'}`,
         detail: dueToday.slice(0, 2).map(p => p.tenantName).join('، '),
-        amount: dueToday.reduce((s, p) => s + (p.amount || 0), 0),
+        amount: Math.round(dueToday.reduce((s, p) => s + convertToSAR(p.amount || 0, payCur(p)), 0)),
         route: '/payments',
       });
     }
