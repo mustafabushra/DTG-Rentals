@@ -247,6 +247,20 @@ export function AiOrb() {
   const voiceLangRef = useRef(voiceLang);
   voiceLangRef.current = voiceLang;
   const voiceOnRef = useRef(false);
+  // الشاشة تظل شغّالة طول المحادثة الصوتية (لو طفت، الآيفون يقفل المايك وتنقطع المحادثة)
+  const wakeRef = useRef<any>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !(navigator as any).wakeLock) return;
+    if (!voiceOn) { try { wakeRef.current?.release?.(); } catch {} wakeRef.current = null; return; }
+    let alive = true;
+    const grab = async () => {
+      if (!alive || document.visibilityState !== 'visible' || wakeRef.current) return;
+      try { const l = await (navigator as any).wakeLock.request('screen'); if (!alive) { l.release?.(); return; } wakeRef.current = l; l.addEventListener?.('release', () => { if (wakeRef.current === l) wakeRef.current = null; }); } catch {}
+    };
+    grab();
+    document.addEventListener('visibilitychange', grab);
+    return () => { alive = false; document.removeEventListener('visibilitychange', grab); try { wakeRef.current?.release?.(); } catch {} wakeRef.current = null; };
+  }, [voiceOn]);
   const speakerRef = useRef<ReturnType<typeof createSpeaker> | null>(null);
   const tapRestartRef = useRef(false);
   const runIdRef = useRef(0);
