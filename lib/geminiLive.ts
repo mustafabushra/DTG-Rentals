@@ -72,7 +72,7 @@ export function startLive(key: string, system: string, mic: OpenMic, voice: stri
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => ws!.send(JSON.stringify({ setup: {
       model: `models/${model}`,
-      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { languageCode: 'ar-XA', voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }, // اللغة مقفولة على العربي: بدونها كان يقلب هندي وإنجليزي
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }, // اللغة مو مقفولة (يرد عربي أو إنجليزي حسب السائل) — حارس اللغة في AiOrb يمنع أي لغة ثانية
       systemInstruction: { parts: [{ text: system }] },
       inputAudioTranscription: {}, outputAudioTranscription: {},
       ...(tools?.length ? { tools: [{ functionDeclarations: tools }] } : {}),

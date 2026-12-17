@@ -194,7 +194,7 @@ export function AiOrb() {
   const { width } = useWindowDimensions();
   const desktop = width >= 1024;
   const app = useApp();
-  const { properties, units, contracts, tenants, payments, bookings, isOwner, previewing, isAuthenticated, isAdmin, systemSettings, currentUser, dataLoading } = app as any;
+  const { owners, properties, units, contracts, tenants, payments, bookings, isOwner, previewing, isAuthenticated, isAdmin, systemSettings, currentUser, dataLoading } = app as any;
   // الاسم الأول من حساب المستخدم (نتجاهل الأسماء الافتراضية)
   const rawName = String(currentUser?.name ?? '').trim();
   const fullName = ['مدير النظام', 'مستخدم'].includes(rawName) ? '' : rawName;
@@ -255,6 +255,9 @@ export function AiOrb() {
   const [micMuted, setMicMuted] = useState(false);
   const [voiceCard, setVoiceCard] = useState<{ title: string; text: string } | null>(null);
   const langFixRef = useRef(false);
+  const [voiceMini, setVoiceMini] = useState(false); // المحادثة شغّالة والمستخدم يتصفح صفحة ثانية (شريط صغير تحت)
+  const voiceMiniRef = useRef(false);
+  useEffect(() => { voiceMiniRef.current = voiceMini; }, [voiceMini]);
   const [voiceLink, setVoiceLink] = useState<{ route: string; label: string } | null>(null); // تفاصيل يعرضها سند على الشاشة وهو يتكلم
   const micP = useRef<Promise<OpenMic | null> | null>(null);
   const srOkRef = useRef(true); // التعرّف على الكلام شغال؟ (الآيفون يقفله أحياناً بعد أول جواب)
@@ -340,7 +343,8 @@ export function AiOrb() {
     const qs: [string, string][] = [['المتأخرين', 'مين المتأخرين'], ['الشيكات', 'الشيكات المستحقة'], ['اللي دفعوا هذا الشهر', 'مين دفع هذا الشهر'], ['تحصيل هذا الشهر', 'تحصيل الشهر'],
       ['تحصيل الشهر اللي فات', 'تحصيل الشهر الماضي'], ['تحصيل السنة', 'تحصيل السنه'], ['المستحق باقي الشهر', 'الدفعات المستحقة'], ['العقود اللي تنتهي', 'العقود اللي تنتهي'],
       ['الإشغال والشاغر', 'الوحدات الشاغرة'], ['عدد العقارات', 'كم عدد العقارات'], ['عدد الوحدات', 'كم عدد الوحدات'], ['عدد المستأجرين', 'كم عدد المستأجرين'], ['عدد العقود', 'كم عدد العقود'], ['ملخص اليوم', 'ملخص']];
-    return qs.map(([t, q]) => { try { const a = instantAnswer(q, data, o); return a ? `## ${t}\n${a.text.replace(/\*\*/g, '')}` : ''; } catch { return ''; } }).filter(Boolean).join('\n\n');
+    const extra = `## الملاك\nعدد الملاك ${(owners ?? []).length}: ${(owners ?? []).map((o: any) => o.name).join('، ')}\n\n## العقارات\n${(properties ?? []).map((p: any) => p.name).join('، ')}`;
+    return extra + '\n\n' + qs.map(([t, q]) => { try { const a = instantAnswer(q, data, o); return a ? `## ${t}\n${a.text.replace(/\*\*/g, '')}` : ''; } catch { return ''; } }).filter(Boolean).join('\n\n');
   };
   const userRuleFor = () => (fullName && !voiceOnRef.current
     ? `\n- اسمك "${ASSISTANT_NAME}"، والمستخدم اللي تكلمه اسمه "${fullName}". ناده باسمه الأول "${firstName}" بشكل طبيعي (مو في كل رد).`
@@ -355,8 +359,11 @@ export function AiOrb() {
   useEffect(() => {
     if (open) return;
     if (!voiceOnRef.current && speakerRef.current) { speakerRef.current.stop(); speakerRef.current = null; setSpeaking(false); }
+    if (voiceOnRef.current && voiceMiniRef.current) return; // انتقل لصفحة والمحادثة مستمرة
     if (voiceOnRef.current) {
       voiceOnRef.current = false; setVoiceOn(false);
+      try { liveRef.current?.stop(); } catch {} liveRef.current = null;
+      closeMic(micRef.current); micRef.current = null;
       listenStopRef.current?.(); speakerRef.current?.stop();
       try { window.speechSynthesis.cancel(); } catch {}
     }
@@ -368,11 +375,24 @@ export function AiOrb() {
     try { if (st.mr.state !== 'inactive') st.mr.stop(); } catch {}
   }, [open]);
 
-  if (!isAuthenticated || (drawerOpen && !desktop)) return null;
+  if (!isAuthenticated) return null;
+  // شريط المحادثة الصوتية الصغير: يظهر في أي صفحة لما المحادثة شغّالة والنافذة مقفلة
+  const miniBar = voiceOn && !open ? (
+    <View style={[s.miniWrap, { bottom: (desktop ? 24 : (shouldShowBottomBar(pathname) ? 60 : 0) + Math.max(10, insets.bottom - gap) + 10) }]} pointerEvents="box-none">
+      <TouchableOpacity onPress={() => { setVoiceMini(false); setOpen(true); }} activeOpacity={0.9} style={s.miniBar} accessibilityLabel="ارجع لمحادثة سند">
+        {Platform.OS === 'web' && React.createElement('span', { className: 'dtg-vdot is-' + voiceState, 'aria-hidden': true })}
+        <Text style={s.miniText} numberOfLines={1}>{voiceState === 'speaking' ? (voiceAnswer || 'سند يتكلم') : voiceState === 'thinking' ? 'يفكّر…' : 'سند يسمعك'}</Text>
+        <TouchableOpacity onPress={() => endVoice()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={s.miniEnd} accessibilityLabel="إنهاء المحادثة الصوتية">
+          <Ionicons name="close" size={18} color="#fff" />
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </View>
+  ) : null;
+  if (drawerOpen && !desktop) return miniBar;
   // في الجوال: بس في صفحات الأقسام (ما نغطي أزرار الحفظ في النماذج)
-  if (!desktop && !shouldShowBottomBar(pathname)) return null;
+  if (!desktop && !shouldShowBottomBar(pathname)) return miniBar;
   const p = pathname.replace('/(tabs)', '');
-  if (p.startsWith('/login') || p.startsWith('/register') || p.startsWith('/assistant')) return null;
+  if (p.startsWith('/login') || p.startsWith('/register') || p.startsWith('/assistant')) return miniBar;
 
 
   const padBottom = gap > 0 ? Math.max(0, insets.bottom - gap) : insets.bottom;
@@ -481,7 +501,7 @@ export function AiOrb() {
     voiceOnRef.current = false;
     setVoiceOn(false); setVoiceState('listening');
     listenStopRef.current?.(); listenStopRef.current = null;
-    try { liveRef.current?.stop(); } catch {} liveRef.current = null; setMicMuted(false); setVoiceCard(null); setVoiceLink(null);
+    try { liveRef.current?.stop(); } catch {} liveRef.current = null; setMicMuted(false); setVoiceCard(null); setVoiceLink(null); setVoiceMini(false); voiceMiniRef.current = false;
     closeMic(micRef.current); micRef.current = null;
     if (micP.current) { micP.current.then(m => closeMic(m)).catch(() => {}); micP.current = null; }
     stopClip();
@@ -654,6 +674,7 @@ export function AiOrb() {
           + '\n\nهذي محادثة صوتية مباشرة. تكلم مثل موظف سعودي ذكي وودود: جملة أو جملتين قصيرتين، بدون قوائم ولا رموز. قرّب المبالغ الكبيرة ("حوالي مية وخمسة وثلاثين ألف"). ادخل في الجواب على طول، ولا تعيد اسم المستخدم في كل رد.'
           + '\n- اللغة: رد بنفس لغة المستخدم في آخر كلامه: عربي بلهجة سعودية بيضاء، أو إنجليزي. ممنوع أي لغة ثانية (لا هندي ولا أوردو ولا غيرها) حتى لو الكلام مو واضح — لو ما فهمت، اسأله بالعربي يعيد.'
           + `\n- اسمك "${ASSISTANT_NAME}"${fullName ? `، واللي تكلمه "${firstName}"` : ''}.`
+          + '\n- لا تقول أبداً "ما أقدر" أو "لأسباب أمنية" لشي تقدر تسويه بأداة: عندك show_details (يعرض قوائم: المتأخرين، الشيكات، اللي دفعوا، التحصيل، المستحقات، العقود، العقارات، الملاك، المستأجرين، الشاغر، الملخص) وopen_screen (يفتح الصفحة على طول).'
           + '\n- أنت تفاعلي: لما تجاوب عن قائمة (متأخرين، شيكات، اللي دفعوا، عقود تنتهي، شاغر، مستحقات، تحصيل، ملخص) نادِ الأداة show_details بنفس الموضوع عشان تطلع التفاصيل على الشاشة، وقل الخلاصة بالصوت بس. لو طلب يفتح صفحة نادِ open_screen. وبعد الجواب، لو فيه شي مهم مرتبط (مثلاً شيك يستحق بكرة أو عقد ينتهي هالأسبوع) نبّهه عليه بجملة قصيرة.'
           + '\n\n# أجوبة جاهزة محسوبة من التطبيق الحين (استخدم أرقامها كما هي)\n' + liveFacts()
           + '\n\n# بيانات التطبيق\n' + context;
@@ -663,12 +684,22 @@ export function AiOrb() {
           onUserText: t => { lastUser = t; setVoiceLive(t); },
           onModelText: t => {
             // حارس اللغة: لو قلب ياباني/هندي/روسي... أو صار الرد كله حروف لاتينية، نوقفه ونطلب الرد بالعربي
-            const ar = (t.match(/[\u0600-\u06FF]/g) || []).length, lat = (t.match(/[A-Za-z\u00C0-\u024F]/g) || []).length;
-            const alien = /[\u3040-\u30FF\u4E00-\u9FFF\u0900-\u097F\uAC00-\uD7AF\u0400-\u04FF\u0E00-\u0E7F]/.test(t);
-            if ((alien || (t.length > 12 && lat > ar * 2)) && !langFixRef.current) {
-              langFixRef.current = true; vlog('lang-fix');
+            // اللغة المسموحة = لغة سؤال المستخدم (عربي أو إنجليزي). أي لغة ثانية (ياباني، هندي، تركي، إيطالي...) أو لغة غير لغته ⇒ نوقفه ونطلب الصح
+            const langOf = (x: string): 'ar' | 'en' | 'other' => {
+              if (/[\u3040-\u30FF\u4E00-\u9FFF\u0900-\u097F\uAC00-\uD7AF\u0400-\u04FF\u0E00-\u0E7F\u0590-\u05FF]/.test(x)) return 'other';
+              const ar = (x.match(/[\u0600-\u06FF]/g) || []).length, lat = (x.match(/[A-Za-z\u00C0-\u024F]/g) || []).length;
+              if (ar >= lat) return 'ar';
+              const words = x.toLowerCase().match(/[a-z\u00C0-\u024F']+/g) || [];
+              if (/[\u00C0-\u024F]/.test(x)) return 'other'; // حروف مثل é ü ş ı = مو إنجليزي
+              const en = words.filter(w => /^(the|is|are|was|we|you|i|it|and|of|to|in|this|that|have|has|for|on|with|your|our|there|a|an|month|tenant|tenants|about|total|paid|due|units?|contracts?|right|now|sure|okay|yes|no|how|what|which|who)$/.test(w)).length;
+              return words.length >= 4 && en === 0 ? 'other' : 'en';
+            };
+            const want = langOf(lastUser) === 'en' ? 'en' : 'ar';
+            const got = t.length > 14 ? langOf(t) : want;
+            if (got !== want && !langFixRef.current) {
+              langFixRef.current = true; vlog('lang-fix ' + got + '>' + want);
               liveRef.current?.interrupt(); setVoiceAnswer('');
-              liveRef.current?.sendText('(رد على آخر سؤال بالعربي السعودي بس، ولا تستخدم أي لغة ثانية أبداً)');
+              liveRef.current?.sendText(want === 'en' ? '(Answer my last question again in English only.)' : '(رد على آخر سؤال بالعربي السعودي بس، ولا تستخدم أي لغة ثانية أبداً)');
               setTimeout(() => { langFixRef.current = false; }, 6000);
               return;
             }
@@ -695,7 +726,15 @@ export function AiOrb() {
                 collected: ['تحصيل هذا الشهر', 'تحصيل الشهر'], due: ['المستحقات', 'الدفعات المستحقة'], renewals: ['العقود اللي تنتهي', 'العقود اللي تنتهي'],
                 vacant: ['الشاغر والإشغال', 'الوحدات الشاغرة'], summary: ['ملخص اليوم', 'ملخص'],
               };
-              const it = map[String(args?.topic)]; if (!it) return 'موضوع غير معروف';
+              const t = String(args?.topic);
+              const list = (title: string, lines: string[]) => { const text = lines.join('\n'); setVoiceCard({ title, text }); return 'انعرضت على الشاشة. ' + text.slice(0, 700); };
+              const actv = (contracts ?? []).filter((c: any) => c.status === 'active');
+              if (t === 'properties') return list(`العقارات (${(properties ?? []).length})`, (properties ?? []).map((p: any) => `- ${p.name}: ${(units ?? []).filter((u: any) => u.propertyId === p.id).length} وحدة`));
+              if (t === 'owners') return list(`الملاك (${(owners ?? []).length})`, (owners ?? []).map((o: any) => `- ${o.name}: ${(properties ?? []).filter((p: any) => p.ownerId === o.id).length} عقار`));
+              if (t === 'tenants') { const ids = new Set(actv.map((c: any) => c.tenantId)); const ts = (tenants ?? []).filter((x: any) => ids.has(x.id)); return list(`المستأجرين الحاليين (${ts.length})`, ts.map((x: any) => `- ${x.name}`)); }
+              if (t === 'contracts') return list(`العقود السارية (${actv.length})`, actv.map((c: any) => `- ${(tenants ?? []).find((x: any) => x.id === c.tenantId)?.name || 'مستأجر'}: ينتهي ${String(c.endDate ?? '').slice(0, 10)}`));
+              if (t === 'collected_last_month') map.collected_last_month = ['تحصيل الشهر اللي فات', 'تحصيل الشهر اللي فات'];
+              const it = map[t]; if (!it) return 'موضوع غير معروف';
               const a = instantAnswer(it[1], { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
                 { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME });
               setVoiceCard(a ? { title: it[0], text: a.text.replace(/\*\*/g, '') } : null);
@@ -705,17 +744,33 @@ export function AiOrb() {
               const screenNames: Record<string, string> = { payments: 'افتح الدفعات', cheques: 'افتح الشيكات', contracts: 'افتح العقود', tenants: 'افتح المستأجرين', properties: 'افتح العقارات', maintenance: 'افتح الصيانة', reports: 'افتح التقارير', collections: 'افتح التحصيل', calendar: 'افتح التقويم' };
               const routes: Record<string, string> = { payments: '/payments', cheques: '/cheques', contracts: '/contracts', tenants: '/tenants', properties: '/properties', maintenance: '/maintenance', reports: '/financial-reports', collections: '/collections', calendar: '/calendar' };
               const r = routes[String(args?.screen)]; if (!r) return 'صفحة غير معروفة';
-              // ما نسكّر المحادثة لحالنا: نطلّع زر، والمستخدم يضغطه لو يبي يروح
-              setVoiceLink({ route: r, label: screenNames[String(args?.screen)] || 'افتح الصفحة' });
-              return 'طلع للمستخدم زر يفتح الصفحة. قل له يضغطه لو يبي.';
+              // نفتح الصفحة على طول والمحادثة تكمل في شريط صغير تحت (مثل مكالمة شغّالة)
+              void screenNames;
+              setVoiceMini(true); voiceMiniRef.current = true; setOpen(false);
+              setTimeout(() => router.push(r as any), 50);
+              return 'انفتحت الصفحة قدامه، والمحادثة مستمرة. قل له بكلمتين إنها انفتحت.';
+            }
+            if (name === 'open_item') {
+              // يفتح عقار أو مستأجر بالاسم (أقرب تطابق)
+              const kind = String(args?.kind); const q = String(args?.name ?? '').trim().toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+              const nm = (x: string) => String(x ?? '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+              const pool: any[] = kind === 'tenant' ? (tenants ?? []) : (properties ?? []);
+              const score = (x: any) => { const n = nm(x.name); if (!q) return 0; if (n === q) return 3; if (n.includes(q) || q.includes(n)) return 2; return q.split(/\s+/).filter(w => w.length > 2 && n.includes(w)).length > 0 ? 1 : 0; };
+              const best = pool.map(x => [x, score(x)] as const).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
+              if (!best) return `ما لقيت ${kind === 'tenant' ? 'مستأجر' : 'عقار'} بهذا الاسم. الموجود: ${pool.slice(0, 15).map(x => x.name).join('، ')}`;
+              setVoiceMini(true); voiceMiniRef.current = true; setOpen(false);
+              setTimeout(() => router.push(`/${kind === 'tenant' ? 'tenant' : 'property'}/${best.id}` as any), 50);
+              return `انفتحت صفحة ${best.name} قدامه، والمحادثة مستمرة.`;
             }
             return 'أداة غير معروفة';
           },
           onLevel: v => { const el = typeof document !== 'undefined' ? document.querySelector('.dtg-voice-orb') as HTMLElement | null : null; if (el) el.style.setProperty('--lvl', v.toFixed(3)); },
         }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين وقل إنك تسمعه.)`, [
           { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت',
-            parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'due', 'renewals', 'vacant', 'summary'] } }, required: ['topic'] } },
-          { name: 'open_screen', description: 'يطلّع للمستخدم زر يفتح صفحة في التطبيق. استخدمه بس لما يقول صراحة افتح أو وديني أو أبي أشوف الصفحة — مو لما يسأل سؤال عادي',
+            parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'collected_last_month', 'due', 'renewals', 'vacant', 'summary', 'properties', 'owners', 'contracts', 'tenants'] } }, required: ['topic'] } },
+          { name: 'open_item', description: 'يفتح صفحة عقار معيّن أو مستأجر معيّن بالاسم، والمحادثة تكمل. استخدمه لما يقول افتح عمارة كذا أو ورني المستأجر فلان',
+            parameters: { type: 'OBJECT', properties: { kind: { type: 'STRING', enum: ['property', 'tenant'] }, name: { type: 'STRING' } }, required: ['kind', 'name'] } },
+          { name: 'open_screen', description: 'يفتح صفحة في التطبيق مباشرة والمحادثة الصوتية تكمل. استخدمه بس لما يقول صراحة افتح أو وديني أو ورني الصفحة — مو لما يسأل سؤال عادي',
             parameters: { type: 'OBJECT', properties: { screen: { type: 'STRING', enum: ['payments', 'cheques', 'contracts', 'tenants', 'properties', 'maintenance', 'reports', 'collections', 'calendar'] } }, required: ['screen'] } },
         ]);
         liveRef.current = lv;
@@ -1053,12 +1108,6 @@ export function AiOrb() {
                   )}
                 </View>
               </View>
-              {!!voiceLink && (
-                <TouchableOpacity onPress={() => { const r = voiceLink.route; endVoice(); setOpen(false); router.push(r as any); }} style={s.vLink} accessibilityLabel={voiceLink.label}>
-                  <Ionicons name="open-outline" size={18} color="#070b16" />
-                  <Text style={s.vLinkText}>{voiceLink.label}</Text>
-                </TouchableOpacity>
-              )}
               <View style={s.vControls}>
                 <TouchableOpacity onPress={() => { const m = !micMuted; setMicMuted(m); liveRef.current?.setMuted(m); }} style={[s.vBtn, { backgroundColor: micMuted ? '#ffffff' : 'rgba(255,255,255,0.12)' }]} accessibilityLabel={micMuted ? 'شغّل المايك' : 'اكتم المايك'}>
                   <Ionicons name={micMuted ? 'mic-off' : 'mic'} size={28} color={micMuted ? '#070b16' : '#fff'} />
@@ -1193,6 +1242,10 @@ const s = StyleSheet.create({
   vCardText: { color: 'rgba(255,255,255,0.88)', fontSize: 15, lineHeight: 26, textAlign: 'right' },
   vLink: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', paddingVertical: 12, paddingHorizontal: 22, borderRadius: 26, marginBottom: 22 },
   vLinkText: { color: '#070b16', fontSize: 15, fontWeight: '700' },
+  miniWrap: { position: 'absolute', left: 14, right: 14, zIndex: 70, alignItems: 'center' },
+  miniBar: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0d1530', borderRadius: 28, paddingVertical: 10, paddingStart: 16, paddingEnd: 8, maxWidth: 520, alignSelf: 'stretch', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  miniText: { flex: 1, color: '#fff', fontSize: 14, fontWeight: '600' },
+  miniEnd: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#e5484d', alignItems: 'center', justifyContent: 'center' },
   vControls: { flexDirection: 'row', gap: 36, alignItems: 'center', justifyContent: 'center' },
   vBtn: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
   voiceState: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
