@@ -379,6 +379,17 @@ export function AiOrb() {
       return parts.slice(0, 2).join('، و');
     } catch { return ''; }
   };
+  // التنبيه يتقال مرة كل 5 ساعات بس (أو لو صار تنبيه جديد غير اللي انقال) — عشان ما يعيد نفس الكلام كل ما أحد كلّمه
+  const alertOnce = () => {
+    const a = proactiveAlert(); if (!a) return '';
+    const KEY = 'dtg-sanad-alert';
+    try {
+      const prev = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (prev && prev.text === a && Date.now() - (prev.t || 0) < 5 * 3600_000) return '';
+      localStorage.setItem(KEY, JSON.stringify({ text: a, t: Date.now() }));
+    } catch {}
+    return a;
+  };
   const userRuleFor = () => (fullName && !voiceOnRef.current
     ? `\n- اسمك "${ASSISTANT_NAME}"، والمستخدم اللي تكلمه اسمه "${fullName}". ناده باسمه الأول "${firstName}" بشكل طبيعي (مو في كل رد).`
     : `\n- اسمك "${ASSISTANT_NAME}".`);
@@ -714,6 +725,7 @@ export function AiOrb() {
           + '\n\n# أجوبة جاهزة محسوبة من التطبيق الحين (استخدم أرقامها كما هي)\n' + liveFacts()
           + '\n\n# بيانات التطبيق\n' + context;
         let lastUser = '';
+        const alert = alertOnce();
         const lv = startLive(key, system, mic, VOICE_NAME, {
           onState: st => { if (!voiceOnRef.current) return; setVoiceState(st === 'connecting' ? 'thinking' : st); if (st === 'thinking') { setVoiceAnswer(''); } },
           onUserText: t => { lastUser = t; setVoiceLive(t); },
@@ -804,7 +816,7 @@ export function AiOrb() {
             return 'أداة غير معروفة';
           },
           onLevel: v => { const el = typeof document !== 'undefined' ? document.querySelector('.dtg-voice-orb') as HTMLElement | null : null; if (el) el.style.setProperty('--lvl', v.toFixed(3)); },
-        }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين${proactiveAlert() ? '، وبعدها نبّهه بجملة وحدة قصيرة على أهم شي اليوم: ' + proactiveAlert() : ''}، وقل إنك تسمعه.)`, [
+        }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين${alert ? '، وبعدها نبّهه بجملة وحدة قصيرة على أهم شي اليوم: ' + alert : ''}، وقل إنك تسمعه.)`, [
           { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت',
             parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'collected_last_month', 'due', 'renewals', 'vacant', 'summary', 'properties', 'owners', 'contracts', 'tenants'] } }, required: ['topic'] } },
           { name: 'open_item', description: 'يفتح صفحة عقار معيّن أو مستأجر معيّن بالاسم، والمحادثة تكمل. استخدمه لما يقول افتح عمارة كذا أو ورني المستأجر فلان',
