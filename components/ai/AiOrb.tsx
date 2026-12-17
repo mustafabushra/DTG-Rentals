@@ -16,7 +16,8 @@ import { shouldShowBottomBar } from '../navigation/WebBottomBar';
 import { useSidebar } from '../../context/SidebarContext';
 import { buildContext, ASSISTANT_SYSTEM } from '../../domain/services/AssistantContext';
 import { instantAnswer } from '../../domain/services/InstantAnswers';
-import { askAI, transcribeAudio, geminiSpeak } from '../../lib/aiEngine';
+import { askAI, transcribeAudio, geminiSpeak, getAssistantKey } from '../../lib/aiEngine';
+import { startLive } from '../../lib/geminiLive';
 import { useBottomGap } from '../../hooks/useBottomGap';
 import { voiceSupported, createSpeaker, listenOnce, sayQuick, recordOnce, openMic, closeMic, recordTurn, type OpenMic } from '../../lib/voiceTalk';
 import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
@@ -245,6 +246,7 @@ export function AiOrb() {
   const tapRestartRef = useRef(false);
   const runIdRef = useRef(0);
   const micRef = useRef<OpenMic | null>(null);
+  const liveRef = useRef<ReturnType<typeof startLive> | null>(null);
   const micP = useRef<Promise<OpenMic | null> | null>(null);
   const srOkRef = useRef(true); // التعرّف على الكلام شغال؟ (الآيفون يقفله أحياناً بعد أول جواب)
   const vtrace = useRef<string[]>([]);
@@ -322,6 +324,15 @@ export function AiOrb() {
   const ctxHash = useMemo(() => (context ? hashStr(context) : ''), [context]);
   const uid = String(currentUser?.id ?? '');
   const ownerModeEarly = isOwner || previewing;
+  // حقائق جاهزة محسوبة من التطبيق (نفس أجوبة سند الفورية) — تنعطى للمحادثة المباشرة عشان أرقامها تطلع صح
+  const liveFacts = () => {
+    const data = { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] };
+    const o = { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME };
+    const qs: [string, string][] = [['المتأخرين', 'مين المتأخرين'], ['الشيكات', 'الشيكات المستحقة'], ['اللي دفعوا هذا الشهر', 'مين دفع هذا الشهر'], ['تحصيل هذا الشهر', 'تحصيل الشهر'],
+      ['تحصيل الشهر اللي فات', 'تحصيل الشهر الماضي'], ['تحصيل السنة', 'تحصيل السنه'], ['المستحق باقي الشهر', 'الدفعات المستحقة'], ['العقود اللي تنتهي', 'العقود اللي تنتهي'],
+      ['الإشغال والشاغر', 'الوحدات الشاغرة'], ['عدد العقارات', 'كم عدد العقارات'], ['عدد الوحدات', 'كم عدد الوحدات'], ['عدد المستأجرين', 'كم عدد المستأجرين'], ['عدد العقود', 'كم عدد العقود'], ['ملخص اليوم', 'ملخص']];
+    return qs.map(([t, q]) => { try { const a = instantAnswer(q, data, o); return a ? `## ${t}\n${a.text.replace(/\*\*/g, '')}` : ''; } catch { return ''; } }).filter(Boolean).join('\n\n');
+  };
   const userRuleFor = () => (fullName && !voiceOnRef.current
     ? `\n- اسمك "${ASSISTANT_NAME}"، والمستخدم اللي تكلمه اسمه "${fullName}". ناده باسمه الأول "${firstName}" بشكل طبيعي (مو في كل رد).`
     : `\n- اسمك "${ASSISTANT_NAME}".`);
@@ -461,6 +472,7 @@ export function AiOrb() {
     voiceOnRef.current = false;
     setVoiceOn(false); setVoiceState('listening');
     listenStopRef.current?.(); listenStopRef.current = null;
+    try { liveRef.current?.stop(); } catch {} liveRef.current = null;
     closeMic(micRef.current); micRef.current = null;
     if (micP.current) { micP.current.then(m => closeMic(m)).catch(() => {}); micP.current = null; }
     stopClip();
@@ -469,6 +481,7 @@ export function AiOrb() {
   };
   const interruptVoice = () => {
     vlog('tap ' + voiceState);
+    if (liveRef.current) { if (voiceState === 'speaking') liveRef.current.interrupt(); return; }
     // ضغطة على الكرة وهو يتكلم = قاطعه وخله يسمعك
     if (voiceState === 'speaking') { stopClip(); speakerRef.current?.stop(); runVoiceRef.current?.(); }
     else if (voiceState === 'paused') runVoiceRef.current?.();
@@ -622,6 +635,43 @@ export function AiOrb() {
     unlockAudio();
     // نفتح المايك من الضغطة نفسها ونخليه مفتوح لين نهاية المحادثة
     try { micP.current = openMic().catch(e => { vlog('mic-open-fail ' + String(e?.name || e?.message || e).slice(0, 40)); return null; }); } catch { micP.current = null; }
+    // ── المحادثة المباشرة (مثل ChatGPT): صوت ⇄ صوت في اتصال واحد، الرد يبدأ خلال أقل من ثانية ──
+    try {
+      setVoiceState('thinking');
+      const [key, mic] = await Promise.all([getAssistantKey(), micP.current]);
+      if (key && mic && voiceOnRef.current) {
+        micRef.current = mic; micP.current = null;
+        const en = voiceLangRef.current === 'en';
+        const system = ASSISTANT_SYSTEM + EXTRA_RULES + (en
+          ? '\n\nThis is a live voice conversation. Reply in natural spoken English, one or two short sentences, no lists or symbols. Round big amounts.'
+          : '\n\nهذي محادثة صوتية مباشرة. تكلم مثل موظف سعودي ذكي وودود: بلهجة سعودية بيضاء، جملة أو جملتين قصيرتين، بدون قوائم ولا رموز. قرّب المبالغ الكبيرة ("حوالي مية وخمسة وثلاثين ألف"). ادخل في الجواب على طول، ولا تعيد اسم المستخدم في كل رد.')
+          + `\n- اسمك "${ASSISTANT_NAME}"${fullName ? `، واللي تكلمه "${firstName}"` : ''}.`
+          + '\n\n# أجوبة جاهزة محسوبة من التطبيق الحين (استخدم أرقامها كما هي)\n' + liveFacts()
+          + '\n\n# بيانات التطبيق\n' + context;
+        let lastUser = '';
+        const lv = startLive(key, system, mic, VOICE_NAME, {
+          onState: st => { if (!voiceOnRef.current) return; setVoiceState(st === 'connecting' ? 'thinking' : st); if (st === 'thinking') { setVoiceAnswer(''); } },
+          onUserText: t => { lastUser = t; setVoiceLive(t); },
+          onModelText: t => setVoiceAnswer(t),
+          onTurnDone: (u, m) => {
+            vlog('live-turn ' + (u || lastUser).length + '/' + m.length);
+            if (!m || !(u || lastUser)) return; // التحية الأولى ما تنحفظ
+            const all: ChatTurn[] = [...turnsRef.current, { role: 'user', text: u || lastUser }, { role: 'model', text: m }];
+            turnsRef.current = all; setTurns(all);
+            const id = chatIdRef.current ?? newChatId(); chatIdRef.current = id; setChatId(id);
+            saveChat(id, all).then(saved => { if (saved) setChats(prev => [saved, ...prev.filter(c => c.id !== id)].slice(0, 20)); }).catch(() => {});
+          },
+          onClose: reason => {
+            vlog('live-close ' + reason); flushVlog();
+            liveRef.current = null;
+            if (voiceOnRef.current) runVoice(); // انقطع ⇒ نكمل بالطريقة العادية
+          },
+        }, en ? `(The user just opened the voice chat. Greet ${firstName || 'them'} in a few words and say you're listening.)` : `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه${firstName ? ' باسمه ' + firstName : ''} بكلمتين وقل إنك تسمعه.)`);
+        liveRef.current = lv;
+        vlog('live-start');
+        return;
+      }
+    } catch (e: any) { vlog('live-fail ' + String(e?.message || e).slice(0, 40)); }
     if (voiceLangRef.current !== 'en') {
       // الترحيب بصوت سند المسجّل، ومن الضغطة نفسها عشان الآيفون يفتح الصوت لباقي المحادثة
       preloadClips();

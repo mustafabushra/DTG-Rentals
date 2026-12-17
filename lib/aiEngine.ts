@@ -399,3 +399,11 @@ export async function geminiSpeak(text: string, voice = 'Orus'): Promise<Blob | 
     return new Blob([h.buffer, u8], { type: 'audio/wav' });
   } catch { return null; }
 }
+
+/** مفتاح Gemini (لمحادثة سند الصوتية المباشرة) */
+export async function getAssistantKey(): Promise<string | null> {
+  if (keyConfig === undefined) {
+    try { keyConfig = await loadAssistantConfig(getActiveOrgId()); } catch { keyConfig = null; }
+  }
+  return keyConfig?.apiKey && keyConfig.enabled !== false ? String(keyConfig.apiKey) : null;
+}
