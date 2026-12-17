@@ -24,6 +24,7 @@ import { synthesize, playAudio, unlockAudio } from '../../lib/googleTts';
 import { snowEnabled, setSnowEnabled, SNOW_EVT } from '../ui/SnowOverlay';
 import { playClip, playBlob, playSequence, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
+import { logQuestion, logBadAnswer } from '../../lib/sanadInsights';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
 
@@ -267,6 +268,7 @@ export function AiOrb() {
   const micRef = useRef<OpenMic | null>(null);
   const liveRef = useRef<ReturnType<typeof startLive> | null>(null);
   const [micMuted, setMicMuted] = useState(false);
+  const [badSent, setBadSent] = useState<Record<string, boolean>>({});
   type CardRow = { title: string; sub?: string; value?: string; tone?: 'danger' | 'ok'; route?: string };
   const [voiceCard, setVoiceCard] = useState<{ title: string; text: string; summary?: string; rows?: CardRow[] } | null>(null);
   const langFixRef = useRef(false);
@@ -542,6 +544,7 @@ export function AiOrb() {
       chatIdRef.current = id;
       busyRef.current = false;
       opts?.onSpeech?.(quick, quickClip, quickSay);
+      logQuestion(q, quick, 'instant');
       scrollEnd();
       return quick;
     }
@@ -560,6 +563,7 @@ export function AiOrb() {
       turnsRef.current = [{ role: 'user', text: q }, { role: 'model', text: hit }];
       chatIdRef.current = id;
       busyRef.current = false;
+      logQuestion(q, hit, 'cache');
       scrollEnd();
       return hit;
     }
@@ -578,6 +582,7 @@ export function AiOrb() {
     setBusy(false); setStreamLive(false); busyRef.current = false;
     if (res.ok) {
       if (history.length === 0 && ctxHash) storeAnswer(uid, q, ctxHash, res.answer);
+      logQuestion(q, res.answer, 'ai');
       setTurns(prev => {
         const n = prev.slice();
         if (streaming) n[n.length - 1] = { role: 'model', text: res.answer }; else n.push({ role: 'model', text: res.answer });
@@ -821,6 +826,7 @@ export function AiOrb() {
           onTurnDone: (u, m) => {
             vlog('live-turn ' + (u || lastUser).length + '/' + m.length);
             if (!m || !(u || lastUser)) return; // التحية الأولى ما تنحفظ
+            logQuestion(u || lastUser, m, 'live');
             const all: ChatTurn[] = [...turnsRef.current, { role: 'user', text: u || lastUser }, { role: 'model', text: m }];
             turnsRef.current = all; setTurns(all);
             const id = chatIdRef.current ?? newChatId(); chatIdRef.current = id; setChatId(id);
@@ -1189,6 +1195,10 @@ export function AiOrb() {
                       <Ionicons name={copied === i ? 'checkmark' : 'copy-outline'} size={17} color={copied === i ? colors.success : colors.textSecondary} />
                       <Text style={[s.actText, { color: colors.textSecondary }]}>{copied === i ? 'تم النسخ' : 'نسخ'}</Text>
                     </TouchableOpacity>
+                    <TouchableOpacity disabled={!!badSent['c' + i]} onPress={() => { logBadAnswer(turns[i - 1]?.text ?? '', t.text, 'chat'); setBadSent(b => ({ ...b, ['c' + i]: true })); }} style={s.actBtn} accessibilityLabel="الجواب غلط">
+                      <Ionicons name={badSent['c' + i] ? 'checkmark' : 'thumbs-down-outline'} size={16} color={badSent['c' + i] ? colors.success : colors.textSecondary} />
+                      <Text style={[s.actText, { color: colors.textSecondary }]}>{badSent['c' + i] ? 'وصلت ملاحظتك' : 'الجواب غلط'}</Text>
+                    </TouchableOpacity>
                   </View>}
                 {i !== typingIdx && linksFor(t.text).length > 0 && (
                   <View style={s.links}>
@@ -1277,6 +1287,13 @@ export function AiOrb() {
                   <Ionicons name="close" size={32} color="#fff" />
                 </TouchableOpacity>
               </View>
+              {!!(voiceAnswer || voiceCard) && (
+                <TouchableOpacity disabled={!!badSent.v} onPress={() => { logBadAnswer(voiceLive || turnsRef.current[turnsRef.current.length - 2]?.text || '', voiceCard?.text || voiceAnswer, 'voice'); setBadSent(b => ({ ...b, v: true })); setTimeout(() => setBadSent(b => ({ ...b, v: false })), 4000); }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: 12, paddingVertical: 6, paddingHorizontal: 12 }} accessibilityLabel="الجواب غلط">
+                  <Ionicons name={badSent.v ? 'checkmark' : 'thumbs-down-outline'} size={15} color="rgba(255,255,255,0.55)" />
+                  <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12.5 }}>{badSent.v ? 'وصلت ملاحظتك، شكراً' : 'الجواب غلط؟'}</Text>
+                </TouchableOpacity>
+              )}
               <Text style={[s.disclaimer, { color: 'rgba(255,255,255,0.45)', marginTop: 14 }]}>سند ذكاء اصطناعي وممكن يغلط. تأكد من الأرقام المهمة من صفحاتها.</Text>
             </View>
           )}

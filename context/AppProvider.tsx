@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useMemo, useState, useCallback, useEffect, useRef } from 'react';
+import { setSanadContext } from '../lib/sanadInsights';
 import { Appearance, Alert, Platform, useColorScheme } from 'react-native';
 import {
   Owner, Tenant, Unit, Contract, Payment, Maintenance, AuditLog, CalendarEvent,
@@ -952,7 +953,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => { document.removeEventListener('visibilitychange', refresh); window.removeEventListener('pageshow', refresh); };
   }, [userId]);
 
-  useEffect(() => { setErrorContext({ uid: userId ?? undefined, name: currentUser.name, role: currentUser.role }); }, [userId, currentUser.name, currentUser.role]);
+  useEffect(() => { const c = { uid: userId ?? undefined, name: currentUser.name, role: currentUser.role }; setErrorContext(c); setSanadContext(c); }, [userId, currentUser.name, currentUser.role]);
   // آخر دخول: يظهر للمدير في إدارة المستخدمين (مرة وحدة لكل فتح للتطبيق)
   useEffect(() => {
     if (!userId || previewing) return;

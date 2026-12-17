@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getAll, deleteOne, getActiveOrgId } from '../lib/firestoreService';
 import { useApp } from '../context/AppProvider';
+import { SANAD_LOG_KINDS } from '../lib/sanadInsights';
 
 export interface ErrorGroup {
   fingerprint: string; where: string; message: string; code?: string; stack?: string;
@@ -21,7 +22,7 @@ export function useErrorLogs() {
       const m = new Map<string, ErrorGroup>();
       for (const r0 of rows) {
         // سجلات التشخيص (سند) مو أخطاء — ما تنعد ولا تطلع للمدير
-        if (r0.where === 'ai-perf' || r0.where === 'sanad-miss' || r0.where === 'sanad-voice') continue;
+        if (SANAD_LOG_KINDS.includes(r0.where)) continue;
         const msg = typeof r0.message === 'string' ? r0.message : (() => { try { return JSON.stringify(r0.message); } catch { return String(r0.message); } })();
         const r = { ...r0, message: msg || '' };
         const g = m.get(r.fingerprint) ?? { fingerprint: r.fingerprint, where: r.where, message: r.message, code: r.code, stack: r.stack,

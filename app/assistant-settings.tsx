@@ -237,6 +237,14 @@ export default function AssistantSettingsScreen() {
           <Text style={styles.saveText}>{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity onPress={() => router.push('/sanad-insights' as any)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 14, padding: 14, marginBottom: 12 }}>
+          <Ionicons name="analytics-outline" size={22} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.text, fontSize: 15, fontWeight: '700', textAlign: 'right' }}>أسئلة سند</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 12.5, textAlign: 'right' }}>وش يسألون، وش ما عرف له، ووش قالوا جوابه غلط</Text>
+          </View>
+          <Ionicons name="chevron-back" size={18} color={colors.textSecondary} />
+        </TouchableOpacity>
         <VoiceLimitsCard />
         <VoiceNamesCard />
 
