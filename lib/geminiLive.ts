@@ -13,15 +13,25 @@ export type LiveHandlers = {
   onModelText: (t: string) => void;  // رد سند مكتوب (يتجمّع)
   onTurnDone?: (user: string, model: string) => void;
   onClose: (reason: string) => void;
+  onLevel?: (v: number) => void;
+  /** أدوات سند (يعرض على الشاشة، يفتح صفحة...). يرجع نتيجة نصية ترجع للنموذج */
+  onTool?: (name: string, args: any) => string | Promise<string>;    // مستوى الصوت 0..1 (صوتك وهو يسمع، وصوته وهو يتكلم) — يحرّك الكرة
 };
 const MODELS = ['gemini-3.8-live', 'gemini-3.1-flash-live-preview', 'gemini-4-live'];
 
-export function startLive(key: string, system: string, mic: OpenMic, voice: string, h: LiveHandlers, greet?: string) {
+export function startLive(key: string, system: string, mic: OpenMic, voice: string, h: LiveHandlers, greet?: string, tools?: any[]) {
   const ac: AudioContext = mic.ac;
   let ws: WebSocket | null = null;
   let closed = false, ready = false, mi = 0;
   let nextT = 0; const sources = new Set<AudioBufferSourceNode>();
-  let userT = '', modelT = '', turnOpen = false, speakingUntil = 0;
+  let userT = '', modelT = '', turnOpen = false, speakingUntil = 0, muted = false, inLvl = 0;
+  const outAn = ac.createAnalyser(); outAn.fftSize = 512; outAn.connect(ac.destination);
+  const lvBuf = new Float32Array(512);
+  const lvlT = setInterval(() => {
+    let v = inLvl;
+    if (ac.currentTime < speakingUntil) { outAn.getFloatTimeDomainData(lvBuf); let s2 = 0; for (let i = 0; i < lvBuf.length; i++) s2 += lvBuf[i] * lvBuf[i]; v = Math.sqrt(s2 / lvBuf.length) * 4; }
+    h.onLevel?.(Math.min(1, v));
+  }, 60);
   const td = new TextDecoder();
 
   // ── الإرسال: نلقط صوت المايك وننزّله لـ16 كيلو PCM ──
@@ -30,8 +40,9 @@ export function startLive(key: string, system: string, mic: OpenMic, voice: stri
   const ratio = ac.sampleRate / 16000;
   proc.onaudioprocess = e => {
     if (!ready || !ws || ws.readyState !== 1) return;
-    if (ac.currentTime < speakingUntil + 0.25) return; // سند يتكلم
     const inp = e.inputBuffer.getChannelData(0);
+    { let s2 = 0; for (let i = 0; i < inp.length; i += 4) s2 += inp[i] * inp[i]; inLvl = muted ? 0 : Math.min(1, Math.sqrt(s2 / (inp.length / 4)) * 6); }
+    if (muted || ac.currentTime < speakingUntil + 0.25) return; // سند يتكلم / المايك مكتوم
     const n = Math.floor(inp.length / ratio); const out = new Int16Array(n);
     for (let i = 0; i < n; i++) { const v = inp[Math.floor(i * ratio)]; out[i] = Math.max(-1, Math.min(1, v)) * 0x7fff; }
     const b = new Uint8Array(out.buffer); let s = '';
@@ -47,7 +58,7 @@ export function startLive(key: string, system: string, mic: OpenMic, voice: stri
     const bin = atob(b64); const n = bin.length >> 1; const f = new Float32Array(n);
     for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 0x8000) v -= 0x10000; f[i] = v / 0x8000; }
     const buf = ac.createBuffer(1, n, rate); buf.copyToChannel(f, 0);
-    const node = ac.createBufferSource(); node.buffer = buf; node.connect(ac.destination);
+    const node = ac.createBufferSource(); node.buffer = buf; node.connect(outAn);
     const t = Math.max(ac.currentTime + 0.03, nextT); node.start(t); nextT = t + buf.duration; speakingUntil = nextT;
     sources.add(node); node.onended = () => { sources.delete(node); if (!sources.size && !turnOpen) h.onState('listening'); };
     h.onState('speaking');
@@ -64,6 +75,7 @@ export function startLive(key: string, system: string, mic: OpenMic, voice: stri
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
       systemInstruction: { parts: [{ text: system }] },
       inputAudioTranscription: {}, outputAudioTranscription: {},
+      ...(tools?.length ? { tools: [{ functionDeclarations: tools }] } : {}),
     } }));
     ws.onmessage = ev => {
       let m: any; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : td.decode(ev.data)); } catch { return; }
@@ -71,6 +83,18 @@ export function startLive(key: string, system: string, mic: OpenMic, voice: stri
         ready = true; try { ac.resume(); } catch {}
         if (greet) { turnOpen = true; h.onState('thinking'); try { ws!.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: greet }] }], turnComplete: true } })); } catch {} }
         else h.onState('listening');
+        return;
+      }
+      if (m.toolCall?.functionCalls?.length) {
+        (async () => {
+          const functionResponses = [];
+          for (const fc of m.toolCall.functionCalls) {
+            let result = 'تم';
+            try { result = String(await h.onTool?.(fc.name, fc.args ?? {}) ?? 'تم'); } catch (e: any) { result = 'ما قدرت: ' + String(e?.message || e).slice(0, 80); }
+            functionResponses.push({ id: fc.id, name: fc.name, response: { result } });
+          }
+          try { ws?.send(JSON.stringify({ toolResponse: { functionResponses } })); } catch {}
+        })();
         return;
       }
       const sc = m.serverContent; if (!sc) { if (m.goAway) h.onClose('goaway'); return; }
@@ -92,12 +116,13 @@ export function startLive(key: string, system: string, mic: OpenMic, voice: stri
       closed = true; cleanup(); h.onClose(`closed ${ev.code} ${String(ev.reason || '').slice(0, 60)}`);
     };
   };
-  const cleanup = () => { stopAudio(); try { proc.disconnect(); src.disconnect(); mute.disconnect(); } catch {} };
+  const cleanup = () => { clearInterval(lvlT); stopAudio(); try { proc.disconnect(); src.disconnect(); mute.disconnect(); outAn.disconnect(); } catch {} };
   connect();
   return {
     stop() { closed = true; cleanup(); try { ws?.close(); } catch {} },
     /** ضغطة الكرة وهو يتكلم: يسكت ويسمعك */
     interrupt() { stopAudio(); turnOpen = false; h.onState('listening'); },
+    setMuted(b: boolean) { muted = b; },
     get open() { return ready && !closed; },
   };
 }

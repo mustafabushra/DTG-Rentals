@@ -163,7 +163,12 @@ const ORB_CSS = `
 .dtg-rec-dot{width:10px;height:10px;border-radius:50%;background:#E5484D;flex-shrink:0;animation:dtgRecPulse 1s ease-in-out infinite}
 @keyframes dtgRecPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
 
-.dtg-voice-orb{animation:none!important}
+.dtg-voice-orb{animation:none!important; transform: scale(calc(1 + var(--lvl, 0) * 0.22)); transition: transform 90ms linear}
+.dtg-vdot{width:8px;height:8px;border-radius:50%;background:#5ad1a0;display:inline-block}
+.dtg-vdot.is-listening{animation:dtgVdot 1.4s ease-in-out infinite}
+.dtg-vdot.is-thinking{background:#f5c451;animation:dtgVdot .7s ease-in-out infinite}
+.dtg-vdot.is-speaking{background:#7aa7ff}
+@keyframes dtgVdot{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 .dtg-voice-orb.is-listening .dtg-orb{animation: dtgBigGlow 1.6s ease-in-out infinite, dtgListen 1.6s ease-in-out infinite}
 .dtg-voice-orb.is-thinking .dtg-orb{animation: dtgBigGlow 1s ease-in-out infinite}
 .dtg-voice-orb.is-speaking .dtg-orb{animation: dtgBigGlow .9s ease-in-out infinite, dtgSpeak .45s ease-in-out infinite alternate}
@@ -247,6 +252,8 @@ export function AiOrb() {
   const runIdRef = useRef(0);
   const micRef = useRef<OpenMic | null>(null);
   const liveRef = useRef<ReturnType<typeof startLive> | null>(null);
+  const [micMuted, setMicMuted] = useState(false);
+  const [voiceCard, setVoiceCard] = useState<{ title: string; text: string } | null>(null); // تفاصيل يعرضها سند على الشاشة وهو يتكلم
   const micP = useRef<Promise<OpenMic | null> | null>(null);
   const srOkRef = useRef(true); // التعرّف على الكلام شغال؟ (الآيفون يقفله أحياناً بعد أول جواب)
   const vtrace = useRef<string[]>([]);
@@ -472,7 +479,7 @@ export function AiOrb() {
     voiceOnRef.current = false;
     setVoiceOn(false); setVoiceState('listening');
     listenStopRef.current?.(); listenStopRef.current = null;
-    try { liveRef.current?.stop(); } catch {} liveRef.current = null;
+    try { liveRef.current?.stop(); } catch {} liveRef.current = null; setMicMuted(false); setVoiceCard(null);
     closeMic(micRef.current); micRef.current = null;
     if (micP.current) { micP.current.then(m => closeMic(m)).catch(() => {}); micP.current = null; }
     stopClip();
@@ -641,11 +648,11 @@ export function AiOrb() {
       const [key, mic] = await Promise.all([getAssistantKey(), micP.current]);
       if (key && mic && voiceOnRef.current) {
         micRef.current = mic; micP.current = null;
-        const en = voiceLangRef.current === 'en';
-        const system = ASSISTANT_SYSTEM + EXTRA_RULES + (en
-          ? '\n\nThis is a live voice conversation. Reply in natural spoken English, one or two short sentences, no lists or symbols. Round big amounts.'
-          : '\n\nهذي محادثة صوتية مباشرة. تكلم مثل موظف سعودي ذكي وودود: بلهجة سعودية بيضاء، جملة أو جملتين قصيرتين، بدون قوائم ولا رموز. قرّب المبالغ الكبيرة ("حوالي مية وخمسة وثلاثين ألف"). ادخل في الجواب على طول، ولا تعيد اسم المستخدم في كل رد.')
+        const system = ASSISTANT_SYSTEM + EXTRA_RULES
+          + '\n\nهذي محادثة صوتية مباشرة. تكلم مثل موظف سعودي ذكي وودود: جملة أو جملتين قصيرتين، بدون قوائم ولا رموز. قرّب المبالغ الكبيرة ("حوالي مية وخمسة وثلاثين ألف"). ادخل في الجواب على طول، ولا تعيد اسم المستخدم في كل رد.'
+          + '\n- اللغة: رد بنفس لغة المستخدم في آخر كلامه: عربي بلهجة سعودية بيضاء، أو إنجليزي. ممنوع أي لغة ثانية (لا هندي ولا أوردو ولا غيرها) حتى لو الكلام مو واضح — لو ما فهمت، اسأله بالعربي يعيد.'
           + `\n- اسمك "${ASSISTANT_NAME}"${fullName ? `، واللي تكلمه "${firstName}"` : ''}.`
+          + '\n- أنت تفاعلي: لما تجاوب عن قائمة (متأخرين، شيكات، اللي دفعوا، عقود تنتهي، شاغر، مستحقات، تحصيل، ملخص) نادِ الأداة show_details بنفس الموضوع عشان تطلع التفاصيل على الشاشة، وقل الخلاصة بالصوت بس. لو طلب يفتح صفحة نادِ open_screen. وبعد الجواب، لو فيه شي مهم مرتبط (مثلاً شيك يستحق بكرة أو عقد ينتهي هالأسبوع) نبّهه عليه بجملة قصيرة.'
           + '\n\n# أجوبة جاهزة محسوبة من التطبيق الحين (استخدم أرقامها كما هي)\n' + liveFacts()
           + '\n\n# بيانات التطبيق\n' + context;
         let lastUser = '';
@@ -666,7 +673,35 @@ export function AiOrb() {
             liveRef.current = null;
             if (voiceOnRef.current) runVoice(); // انقطع ⇒ نكمل بالطريقة العادية
           },
-        }, en ? `(The user just opened the voice chat. Greet ${firstName || 'them'} in a few words and say you're listening.)` : `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه${firstName ? ' باسمه ' + firstName : ''} بكلمتين وقل إنك تسمعه.)`);
+          onTool: (name, args) => {
+            vlog('tool ' + name + ' ' + String(args?.topic || args?.screen || ''));
+            if (name === 'show_details') {
+              const map: Record<string, [string, string]> = {
+                overdue: ['المتأخرين', 'مين المتأخرين'], cheques: ['الشيكات', 'الشيكات المستحقة'], paid: ['اللي دفعوا هذا الشهر', 'مين دفع هذا الشهر'],
+                collected: ['تحصيل هذا الشهر', 'تحصيل الشهر'], due: ['المستحقات', 'الدفعات المستحقة'], renewals: ['العقود اللي تنتهي', 'العقود اللي تنتهي'],
+                vacant: ['الشاغر والإشغال', 'الوحدات الشاغرة'], summary: ['ملخص اليوم', 'ملخص'],
+              };
+              const it = map[String(args?.topic)]; if (!it) return 'موضوع غير معروف';
+              const a = instantAnswer(it[1], { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
+                { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME });
+              setVoiceCard(a ? { title: it[0], text: a.text.replace(/\*\*/g, '') } : null);
+              return a ? 'انعرضت على الشاشة. ' + a.text.replace(/\*\*/g, '').slice(0, 600) : 'ما فيه بيانات';
+            }
+            if (name === 'open_screen') {
+              const routes: Record<string, string> = { payments: '/payments', cheques: '/cheques', contracts: '/contracts', tenants: '/tenants', properties: '/properties', maintenance: '/maintenance', reports: '/financial-reports', collections: '/collections', calendar: '/calendar' };
+              const r = routes[String(args?.screen)]; if (!r) return 'صفحة غير معروفة';
+              setTimeout(() => { endVoice(); setOpen(false); router.push(r as any); }, 1800);
+              return 'بتنفتح الصفحة بعد ما تخلص جملتك';
+            }
+            return 'أداة غير معروفة';
+          },
+          onLevel: v => { const el = typeof document !== 'undefined' ? document.querySelector('.dtg-voice-orb') as HTMLElement | null : null; if (el) el.style.setProperty('--lvl', v.toFixed(3)); },
+        }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين وقل إنك تسمعه.)`, [
+          { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت',
+            parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'due', 'renewals', 'vacant', 'summary'] } }, required: ['topic'] } },
+          { name: 'open_screen', description: 'يفتح صفحة في التطبيق لما يطلب المستخدم يشوفها أو يروح لها',
+            parameters: { type: 'OBJECT', properties: { screen: { type: 'STRING', enum: ['payments', 'cheques', 'contracts', 'tenants', 'properties', 'maintenance', 'reports', 'collections', 'calendar'] } }, required: ['screen'] } },
+        ]);
         liveRef.current = lv;
         vlog('live-start');
         return;
@@ -967,41 +1002,49 @@ export function AiOrb() {
           }, React.createElement('div', { className: 'dtg-orb' }))}
 
           {voiceOn && (
-            <View style={[s.voiceWrap, { backgroundColor: panelBg, paddingTop: desktop ? 16 : Math.max(16, insets.top), paddingBottom: desktop ? 24 : Math.max(24, insets.bottom + 12) }]}>
-              <TouchableOpacity onPress={endVoice} style={[s.voiceTopClose, { top: desktop ? 14 : insets.top + 6 }]} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="إنهاء المحادثة الصوتية">
-                <Text style={[s.voiceTopCloseText, { color: colors.textSecondary }]}>إنهاء</Text>
-              </TouchableOpacity>
-              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26, paddingHorizontal: 24 }}>
-                <TouchableOpacity onPress={interruptVoice} activeOpacity={0.9} accessibilityLabel={voiceState === 'speaking' ? 'قاطع سند' : voiceState === 'paused' ? 'تكلّم' : 'سند يسمعك'}>
-                  {Platform.OS === 'web'
-                    ? React.createElement('div', { className: 'dtg-orb-fly dtg-voice-orb is-' + voiceState, style: { position: 'relative', width: 190, height: 190 } },
-                        React.createElement('div', { className: 'dtg-orb' }))
-                    : <Orb size={190} />}
-                </TouchableOpacity>
-                <View style={s.langRow}>
-                  {(['ar', 'en'] as const).map(lg => (
-                    <TouchableOpacity key={lg} onPress={() => { setVoiceLang(lg); try { localStorage.setItem('dtg-voice-lang', lg); } catch {} listenStopRef.current?.(); }}
-                      style={[s.langChip, { borderColor: voiceLang === lg ? colors.primary : colors.border, backgroundColor: voiceLang === lg ? colors.primary + '18' : 'transparent' }]}
-                      accessibilityLabel={lg === 'ar' ? 'أتكلم عربي' : 'I speak English'}>
-                      <Text style={{ color: voiceLang === lg ? colors.primary : colors.textSecondary, fontWeight: '700', fontSize: 13 }}>{lg === 'ar' ? 'عربي' : 'English'}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <Text style={[s.voiceState, { color: colors.text }]}>
-                  {voiceState === 'listening' ? 'أسمعك…' : voiceState === 'thinking' ? 'لحظة…' : voiceState === 'speaking' ? 'سند يتكلم — اضغط الكرة لتقاطعه' : 'اضغط الكرة وتكلّم'}
-                </Text>
-                {!!voiceLive && <Text style={[s.voiceLive, { color: colors.textSecondary }]} numberOfLines={4}>{voiceLive}</Text>}
-                {!!voiceAnswer && (
-                  <ScrollView style={{ maxHeight: 150, alignSelf: 'stretch' }}>
-                    <Text style={[s.voiceAnswer, { color: colors.text }]}>{voiceAnswer.replace(/\*\*/g, '')}</Text>
-                  </ScrollView>
-                )}
-                {voiceLag !== null && <Text style={[s.voiceLag, { color: colors.textMuted }]}>بدأ يرد بعد {voiceLag.toFixed(1)} ثانية</Text>}
-                <Text style={[s.voiceLag, { color: colors.textMuted }]}>ما تسمع صوت؟ ارفع صوت الجوال وشيّك إن زر الصامت مو شغّال</Text>
+            <View style={[s.voiceWrap, { backgroundColor: '#070b16', paddingTop: desktop ? 20 : Math.max(20, insets.top + 8), paddingBottom: desktop ? 28 : Math.max(28, insets.bottom + 16) }, Platform.OS === 'web' ? ({ backgroundImage: 'radial-gradient(120% 70% at 50% 38%, #1c2f5c 0%, #0d1530 45%, #070b16 80%)' } as any) : null]}>
+              {/* الحالة */}
+              <View style={s.vPill}>
+                {Platform.OS === 'web' && React.createElement('span', { className: 'dtg-vdot is-' + voiceState, 'aria-hidden': true })}
+                <Text style={s.vPillText}>{voiceState === 'listening' ? (micMuted ? 'المايك مكتوم' : 'سند يسمعك') : voiceState === 'thinking' ? 'يفكّر…' : voiceState === 'speaking' ? 'سند يتكلم' : 'اضغط الكرة وتكلّم'}</Text>
               </View>
-              <TouchableOpacity onPress={endVoice} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} style={[s.voiceEnd, { backgroundColor: colors.danger }]} accessibilityLabel="إنهاء المحادثة الصوتية">
-                <Ionicons name="close" size={30} color="#fff" />
-              </TouchableOpacity>
+              <View style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}>
+                <TouchableOpacity onPress={interruptVoice} activeOpacity={0.9} accessibilityLabel={voiceState === 'speaking' ? 'قاطع سند' : 'سند'}>
+                  {Platform.OS === 'web'
+                    ? React.createElement('div', { className: 'dtg-orb-fly dtg-voice-orb is-' + voiceState, style: { position: 'relative', width: 210, height: 210 } },
+                        React.createElement('div', { className: 'dtg-orb' }))
+                    : <Orb size={210} />}
+                </TouchableOpacity>
+                <View style={s.vCaptions}>
+                  {!!voiceLive && <Text style={s.vUser} numberOfLines={2}>«{voiceLive}»</Text>}
+                  {!!voiceAnswer && !voiceCard && (
+                    <ScrollView style={{ maxHeight: 190, alignSelf: 'stretch' }} contentContainerStyle={{ justifyContent: 'center' }}>
+                      <Text style={s.vAnswer}>{voiceAnswer.replace(/\*\*/g, '')}</Text>
+                    </ScrollView>
+                  )}
+                  {!!voiceCard && (
+                    <View style={s.vCard}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text style={s.vCardTitle}>{voiceCard.title}</Text>
+                        <TouchableOpacity onPress={() => setVoiceCard(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="إخفاء التفاصيل">
+                          <Ionicons name="close" size={18} color="rgba(255,255,255,0.6)" />
+                        </TouchableOpacity>
+                      </View>
+                      <ScrollView style={{ maxHeight: 230 }}>
+                        <Text style={s.vCardText}>{voiceCard.text}</Text>
+                      </ScrollView>
+                    </View>
+                  )}
+                </View>
+              </View>
+              <View style={s.vControls}>
+                <TouchableOpacity onPress={() => { const m = !micMuted; setMicMuted(m); liveRef.current?.setMuted(m); }} style={[s.vBtn, { backgroundColor: micMuted ? '#ffffff' : 'rgba(255,255,255,0.12)' }]} accessibilityLabel={micMuted ? 'شغّل المايك' : 'اكتم المايك'}>
+                  <Ionicons name={micMuted ? 'mic-off' : 'mic'} size={28} color={micMuted ? '#070b16' : '#fff'} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={endVoice} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }} style={[s.vBtn, { backgroundColor: '#e5484d' }]} accessibilityLabel="إنهاء المحادثة الصوتية">
+                  <Ionicons name="close" size={32} color="#fff" />
+                </TouchableOpacity>
+              </View>
             </View>
           )}
 
@@ -1118,6 +1161,16 @@ const s = StyleSheet.create({
   recText: { flex: 1, fontSize: 16, textAlign: 'right' },
   recCancel: { fontSize: 14, fontWeight: '600' },
   voiceWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, alignItems: 'center' },
+  vPill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
+  vPillText: { color: 'rgba(255,255,255,0.85)', fontSize: 14, fontWeight: '600' },
+  vCaptions: { alignSelf: 'stretch', alignItems: 'center', gap: 14, marginTop: 34, minHeight: 150 },
+  vUser: { color: 'rgba(255,255,255,0.55)', fontSize: 15, lineHeight: 24, textAlign: 'center' },
+  vAnswer: { color: '#ffffff', fontSize: 21, lineHeight: 34, textAlign: 'center', fontWeight: '500' },
+  vCard: { alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.07)', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderRadius: 18, padding: 16, gap: 8 },
+  vCardTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  vCardText: { color: 'rgba(255,255,255,0.88)', fontSize: 15, lineHeight: 26, textAlign: 'right' },
+  vControls: { flexDirection: 'row', gap: 36, alignItems: 'center', justifyContent: 'center' },
+  vBtn: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
   voiceState: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
   voiceLive: { fontSize: 16, textAlign: 'center', lineHeight: 26 },
   micPlain: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
