@@ -267,8 +267,10 @@ export function AiOrb() {
   const micRef = useRef<OpenMic | null>(null);
   const liveRef = useRef<ReturnType<typeof startLive> | null>(null);
   const [micMuted, setMicMuted] = useState(false);
-  const [voiceCard, setVoiceCard] = useState<{ title: string; text: string } | null>(null);
+  type CardRow = { title: string; sub?: string; value?: string; tone?: 'danger' | 'ok'; route?: string };
+  const [voiceCard, setVoiceCard] = useState<{ title: string; text: string; summary?: string; rows?: CardRow[] } | null>(null);
   const langFixRef = useRef(false);
+  const sessionLangRef = useRef<'ar' | 'en'>('ar');
   // الصفحات اللي سند يقدر يفتحها (فتح بس — ما يعدّل ولا يحذف شي). صفحات الإدارة للمدير بس.
   const SANAD_PAGES: Record<string, { route: string; admin?: boolean; staff?: boolean }> = {
     home: { route: '/' }, properties: { route: '/properties' }, contracts: { route: '/contracts' }, owners: { route: '/owners', staff: true },
@@ -366,6 +368,22 @@ export function AiOrb() {
   // حقائق جاهزة محسوبة من التطبيق (نفس أجوبة سند الفورية) — تنعطى للمحادثة المباشرة عشان أرقامها تطلع صح
   // الملاك والمستفيدين: المالك القانوني للعقار ≠ المستفيد من إيجار الوحدة (unit.ownerId).
   // لكل مالك: العقارات المسجّلة باسمه، والوحدات اللي هو مستفيد من إيجارها (حتى لو العقار باسم غيره).
+  // يحوّل نص الجواب لصفوف مرتبة: سطر "- فلان: 1,000 درهم — ملاحظة" ⇒ عنوان + قيمة + تفصيل
+  const textToCard = (text: string): { summary?: string; rows: CardRow[] } => {
+    const lines = text.replace(/\*\*/g, '').split('\n').map(l => l.trim()).filter(Boolean);
+    const rows: CardRow[] = []; const head: string[] = [];
+    for (const l of lines) {
+      const b = l.match(/^[-•▪*]\s*(.+)$/) || l.match(/^\d+[.)]\s*(.+)$/);
+      if (!b) { if (!rows.length) head.push(l); else rows[rows.length - 1].sub = [rows[rows.length - 1].sub, l].filter(Boolean).join(' · '); continue; }
+      let body = b[1], sub: string | undefined;
+      const dash = body.split(/\s[—–]\s|\s\|\s/); if (dash.length > 1) { body = dash[0]; sub = dash.slice(1).join(' · '); }
+      const m = body.match(/^(.+?)[:：]\s*(.+)$/);
+      const tenant = m ? m[1] : body;
+      const t = (tenants ?? []).find((x: any) => x.name && tenant.includes(x.name));
+      rows.push({ title: m ? m[1] : body, value: m ? m[2] : undefined, sub, tone: /متأخر|مستحقة منذ|راجع/.test(l) ? 'danger' : undefined, route: t ? `/tenant/${t.id}` : undefined });
+    }
+    return { summary: head.join(' '), rows };
+  };
   const ownersDetail = (): string[] => {
     try {
       const P = properties ?? [], U = units ?? [], C = contracts ?? [], T = tenants ?? [];
@@ -385,8 +403,8 @@ export function AiOrb() {
         const toOthers = U.filter((u: any) => legal.some((p: any) => p.id === u.propertyId) && u.ownerId && u.ownerId !== o.id);
         const nm = (id: string) => (owners ?? []).find((x: any) => x.id === id)?.name || 'مالك آخر';
         const parts = [`- ${o.name}: مالك قانوني لـ ${legal.length} عقار${legal.length ? ` (${legal.map((p: any) => p.name).join('، ')})` : ''}.`];
-        parts.push(`  مستفيد من إيجار ${benef.length} وحدة${benef.length ? ':\n' + benef.map((u: any) => '    • ' + unitLine(u)).join('\n') : ''}`);
-        if (elsewhere.length) parts.push(`  منها ${elsewhere.length} وحدة في عقار مسجّل باسم ${[...new Set(elsewhere.map((u: any) => nm(P.find((p: any) => p.id === u.propertyId)?.ownerId)))].join(' و')} (هو المستفيد والعقار مو باسمه).`);
+        parts.push(`  له ${benef.length} وحدة (الوحدة مسجّلة له في التطبيق وهو اللي ياخذ إيجارها)${benef.length ? ':\n' + benef.map((u: any) => '    • ' + unitLine(u)).join('\n') : ''}`);
+        if (elsewhere.length) parts.push(`  منها ${elsewhere.length} وحدة في مبنى مسجّل كعقار تحت ${[...new Set(elsewhere.map((u: any) => nm(P.find((p: any) => p.id === u.propertyId)?.ownerId)))].join(' و')}. هذا ما يعني إن الوحدة مو له: صك الوحدة نفسها ممكن يكون باسمه أو باسم غيره، والتطبيق ما يحدد. لا تقول "ما عنده شي باسمه" — قل "عنده وحدة كذا".`);
         if (toOthers.length) parts.push(`  وحدات في عقاراته إيجارها لغيره: ${toOthers.map((u: any) => `وحدة ${u.number} → ${nm(u.ownerId)}`).join('، ')}.`);
         return parts.join('\n');
       });
@@ -467,7 +485,10 @@ export function AiOrb() {
     <View style={[s.miniWrap, { bottom: (desktop ? 24 : (shouldShowBottomBar(pathname) ? 60 : 0) + Math.max(10, insets.bottom - gap) + 10) }]} pointerEvents="box-none">
       <TouchableOpacity onPress={() => { setVoiceMini(false); setOpen(true); }} activeOpacity={0.9} style={s.miniBar} accessibilityLabel="ارجع لمحادثة سند">
         {Platform.OS === 'web' && React.createElement('span', { className: 'dtg-vdot is-' + voiceState, 'aria-hidden': true })}
-        <Text style={s.miniText} numberOfLines={1}>{voiceState === 'speaking' ? (voiceAnswer || 'سند يتكلم') : voiceState === 'thinking' ? 'يفكّر…' : 'سند يسمعك'}</Text>
+        <Text style={s.miniText} numberOfLines={1}>{voiceState === 'speaking' ? (voiceAnswer || 'سند يتكلم') : voiceState === 'thinking' ? 'يفكّر…' : micMuted ? 'المايك مكتوم — سند ما يسمعك' : 'سند يسمعك'}</Text>
+        <TouchableOpacity onPress={() => { const m = !micMuted; setMicMuted(m); liveRef.current?.setMuted(m); }} hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }} style={[s.miniEnd, { marginLeft: 6, backgroundColor: micMuted ? '#ffffff' : 'rgba(255,255,255,0.18)' }]} accessibilityLabel={micMuted ? 'شغّل المايك' : 'اكتم المايك'}>
+          <Ionicons name={micMuted ? 'mic-off' : 'mic'} size={17} color={micMuted ? '#070b16' : '#fff'} />
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => endVoice()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={s.miniEnd} accessibilityLabel="إنهاء المحادثة الصوتية">
           <Ionicons name="close" size={18} color="#fff" />
         </TouchableOpacity>
@@ -758,7 +779,7 @@ export function AiOrb() {
         micRef.current = mic; micP.current = null;
         const system = ASSISTANT_SYSTEM + EXTRA_RULES
           + '\n\nهذي محادثة صوتية مباشرة. تكلم مثل موظف سعودي ذكي وودود: جملة أو جملتين قصيرتين، بدون قوائم ولا رموز. قرّب المبالغ الكبيرة ("حوالي مية وخمسة وثلاثين ألف"). ادخل في الجواب على طول، ولا تعيد اسم المستخدم في كل رد.'
-          + '\n- اللغة: رد بنفس لغة المستخدم في آخر كلامه: عربي بلهجة سعودية بيضاء، أو إنجليزي. ممنوع أي لغة ثانية (لا هندي ولا أوردو ولا غيرها) حتى لو الكلام مو واضح — لو ما فهمت، اسأله بالعربي يعيد.'
+          + '\n- اللغة: الأصل العربي بلهجة سعودية بيضاء دائماً. رد بالإنجليزي بس لو المستخدم كلّمك بجملة إنجليزية كاملة. وجود أسماء إنجليزية في البيانات أو في كلامه (مثل Alex أو Blue Cloud) ما يعني إنه يبغى إنجليزي: الجملة بالعربي والاسم كما هو. ممنوع أي لغة ثانية (لا هندي ولا أوردو ولا غيرها) حتى لو الكلام مو واضح — لو ما فهمت، اسأله بالعربي يعيد.'
           + `\n- اسمك "${ASSISTANT_NAME}"${fullName ? `، واللي تكلمه "${firstName}"` : ''}.`
           + '\n- لا تقول أبداً "ما أقدر" أو "لأسباب أمنية" لشي تقدر تسويه بأداة: عندك show_details (يعرض قوائم: المتأخرين، الشيكات، اللي دفعوا، التحصيل، المستحقات، العقود، العقارات، الملاك، المستأجرين، الشاغر، الملخص) وopen_screen (يفتح الصفحة على طول).'
           + '\n- أنت تقرأ وتفتح بس: ما تعدّل ولا تحذف ولا تضيف أي شي في التطبيق، ولو طلب منك تعديل قل له يسويه من الصفحة وافتحها له. الصفحات اللي تقدر تفتحها: ' + allowedPages().join('، ') + '. أي صفحة ثانية (مثل إدارة المستخدمين لغير المدير) قل إنها مو متاحة لصلاحياته.'
@@ -783,13 +804,16 @@ export function AiOrb() {
               const en = words.filter(w => /^(the|is|are|was|we|you|i|it|and|of|to|in|this|that|have|has|for|on|with|your|our|there|a|an|month|tenant|tenants|about|total|paid|due|units?|contracts?|right|now|sure|okay|yes|no|how|what|which|who)$/.test(w)).length;
               return words.length >= 4 && en === 0 ? 'other' : 'en';
             };
-            const want = langOf(lastUser) === 'en' ? 'en' : 'ar';
-            const got = t.length > 14 ? langOf(t) : want;
+            // اللغة المطلوبة: أي حرف عربي في كلامه ⇒ عربي. الافتراضي عربي. إنجليزي بس لو كلامه إنجليزي واضح (3 كلمات وأكثر).
+            const uAr = /[\u0600-\u06FF]/.test(lastUser), uWords = (lastUser.match(/[A-Za-z']+/g) || []).length;
+            const want: 'ar' | 'en' = uAr || !lastUser.trim() || uWords < 3 ? (sessionLangRef.current === 'en' && !uAr && uWords >= 1 ? 'en' : 'ar') : (langOf(lastUser) === 'en' ? 'en' : 'ar');
+            if (lastUser.trim()) sessionLangRef.current = want;
+            const got = t.length > 10 ? langOf(t) : want;
             if (got !== want && !langFixRef.current) {
               langFixRef.current = true; vlog('lang-fix ' + got + '>' + want);
               liveRef.current?.interrupt(); setVoiceAnswer('');
               liveRef.current?.sendText(want === 'en' ? '(Answer my last question again in English only.)' : '(رد على آخر سؤال بالعربي السعودي بس، ولا تستخدم أي لغة ثانية أبداً)');
-              setTimeout(() => { langFixRef.current = false; }, 6000);
+              setTimeout(() => { langFixRef.current = false; }, 2500);
               return;
             }
             setVoiceAnswer(t);
@@ -818,17 +842,46 @@ export function AiOrb() {
               const t = String(args?.topic);
               // لو المستخدم في صفحة ثانية (الشريط الصغير)، نرجّع نافذة سند عشان يشوف التفاصيل
               const showUp = () => { if (voiceMiniRef.current) { setVoiceMini(false); voiceMiniRef.current = false; setOpen(true); } };
+              const card = (title: string, rows: CardRow[], summary?: string, text?: string) => {
+                const tx = text ?? [summary, ...rows.map(r => `- ${r.title}${r.value ? ': ' + r.value : ''}${r.sub ? ' — ' + r.sub : ''}`)].filter(Boolean).join('\n');
+                setVoiceCard({ title, text: tx, summary, rows }); showUp();
+                return 'انعرضت على شاشته كبطاقة مرتبة (يقدر يضغط أي سطر ويفتح صفحته). لا تعيد اللي قلته — لو ما قلت الخلاصة قلها بجملة وحدة، وإلا اسكت. للمعلومة: ' + tx.slice(0, 700);
+              };
               const list = (title: string, lines: string[]) => { const text = lines.join('\n'); setVoiceCard({ title, text }); showUp(); return 'انعرضت على شاشته. لا تعيد اللي قلته — لو ما قلت الخلاصة قلها بجملة وحدة، وإلا اسكت. للمعلومة: ' + text.slice(0, 600); };
               const actv = (contracts ?? []).filter((c: any) => c.status === 'active');
-              if (t === 'properties') return list(`العقارات (${(properties ?? []).length})`, (properties ?? []).map((p: any) => `- ${p.name}: ${(units ?? []).filter((u: any) => u.propertyId === p.id).length} وحدة`));
-              if (t === 'owners') return list(`الملاك والمستفيدين (${(owners ?? []).length})`, ownersDetail());
-              if (t === 'tenants') { const ids = new Set(actv.map((c: any) => c.tenantId)); const ts = (tenants ?? []).filter((x: any) => ids.has(x.id)); return list(`المستأجرين الحاليين (${ts.length})`, ts.map((x: any) => `- ${x.name}`)); }
-              if (t === 'contracts') return list(`العقود السارية (${actv.length})`, actv.map((c: any) => `- ${(tenants ?? []).find((x: any) => x.id === c.tenantId)?.name || 'مستأجر'}: ينتهي ${String(c.endDate ?? '').slice(0, 10)}`));
+              const P = properties ?? [], U = units ?? [], T = tenants ?? [];
+              const norm = (x: string) => String(x ?? '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+              const who = norm(String(args?.name ?? ''));
+              const fmt = (n: number, cur: string) => `${Math.round(n).toLocaleString('en-US')} ${cur}`;
+              const unitRow = (u: any): CardRow => {
+                const c = (contracts ?? []).find((c: any) => c.unitId === u.id && c.status === 'active');
+                const tn = c ? T.find((x: any) => x.id === c.tenantId)?.name : '';
+                const cur = c?.currency || u.currency || P.find((p: any) => p.id === u.propertyId)?.currency || '';
+                const yr = Number(c?.annualValue) || Number(u.annualRent) || 0;
+                return { title: `وحدة ${u.number} · ${P.find((p: any) => p.id === u.propertyId)?.name || ''}`, sub: tn ? `المستأجر: ${tn}` : 'فاضية', value: yr ? fmt(yr, cur) + ' / سنة' : undefined, tone: tn ? undefined : 'danger', route: `/unit/${u.id}` };
+              };
+              if (t === 'properties') return card(`العقارات (${P.length})`, P.map((p: any) => { const n = U.filter((u: any) => u.propertyId === p.id).length; return { title: p.name, value: `${n} وحدة`, route: `/property/${p.id}` }; }));
+              if (t === 'owners') {
+                const os = (owners ?? []).filter((o: any) => !who || norm(o.name).includes(who) || who.split(/\s+/).some(w => w.length > 2 && norm(o.name).includes(w)));
+                if (who && os.length === 1) {
+                  const o = os[0]; const legal = P.filter((p: any) => p.ownerId === o.id);
+                  const mine = U.filter((u: any) => (u.ownerId || P.find((p: any) => p.id === u.propertyId)?.ownerId) === o.id);
+                  const rows: CardRow[] = [...mine.map(unitRow), ...legal.filter((p: any) => !mine.some((u: any) => u.propertyId === p.id)).map((p: any) => ({ title: p.name, sub: 'عقار مسجّل باسمه', route: `/property/${p.id}` }))];
+                  return card(o.name, rows, `${legal.length} عقار مسجّل باسمه · ${mine.length} وحدة له (ياخذ إيجارها)`, ownersDetail().find(l => l.includes(o.name)));
+                }
+                return card(`الملاك (${os.length})`, os.map((o: any) => {
+                  const legal = P.filter((p: any) => p.ownerId === o.id).length;
+                  const mine = U.filter((u: any) => (u.ownerId || P.find((p: any) => p.id === u.propertyId)?.ownerId) === o.id).length;
+                  return { title: o.name, sub: `${legal} عقار باسمه · ${mine} وحدة له`, route: `/owner/${o.id}` };
+                }), undefined, ownersDetail().join('\n'));
+              }
+              if (t === 'tenants') { const ids = new Set(actv.map((c: any) => c.tenantId)); const ts = T.filter((x: any) => ids.has(x.id)); return card(`المستأجرين الحاليين (${ts.length})`, ts.map((x: any) => { const c = actv.find((c: any) => c.tenantId === x.id); const u = U.find((u: any) => u.id === c?.unitId); return { title: x.name, sub: u ? `وحدة ${u.number} · ${P.find((p: any) => p.id === u.propertyId)?.name || ''}` : undefined, route: `/tenant/${x.id}` }; })); }
+              if (t === 'contracts') return card(`العقود السارية (${actv.length})`, [...actv].sort((a: any, b: any) => (a.endDate ?? '').localeCompare(b.endDate ?? '')).map((c: any) => { const u = U.find((u: any) => u.id === c.unitId); return { title: T.find((x: any) => x.id === c.tenantId)?.name || 'مستأجر', sub: u ? `وحدة ${u.number}` : undefined, value: `ينتهي ${String(c.endDate ?? '').slice(0, 10)}`, route: `/contract/${c.id}` }; }));
               if (t === 'collected_last_month') map.collected_last_month = ['تحصيل الشهر اللي فات', 'تحصيل الشهر اللي فات'];
               const it = map[t]; if (!it) return 'موضوع غير معروف';
               const a = instantAnswer(it[1], { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] },
                 { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME });
-              setVoiceCard(a ? { title: it[0], text: a.text.replace(/\*\*/g, '') } : null); if (a) showUp();
+              if (a) { const cc = textToCard(a.text); setVoiceCard({ title: it[0], text: a.text.replace(/\*\*/g, ''), summary: cc.summary, rows: cc.rows.length ? cc.rows : undefined }); showUp(); } else setVoiceCard(null);
               return a ? 'انعرضت على شاشته. لا تعيد اللي قلته — لو ما قلت الخلاصة قلها بجملة وحدة، وإلا اسكت. للمعلومة: ' + a.text.replace(/\*\*/g, '').slice(0, 600) : 'ما فيه بيانات';
             }
             if (name === 'open_screen') {
@@ -859,8 +912,8 @@ export function AiOrb() {
           },
           onLevel: v => { const el = typeof document !== 'undefined' ? document.querySelector('.dtg-voice-orb') as HTMLElement | null : null; if (el) el.style.setProperty('--lvl', v.toFixed(3)); },
         }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين${alert ? '، وبعدها نبّهه بجملة وحدة قصيرة على أهم شي اليوم: ' + alert : ''}، وقل إنك تسمعه.)`, [
-          { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت. owners = الملاك وأملاك كل واحد والوحدات اللي هو مستفيد من إيجارها (استخدمه لما يسأل عن عقارات أو أملاك شخص)',
-            parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'collected_last_month', 'due', 'renewals', 'vacant', 'summary', 'properties', 'owners', 'contracts', 'tenants'] } }, required: ['topic'] } },
+          { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت. owners = الملاك وأملاك كل واحد والوحدات اللي له (لو سأل عن شخص معيّن مرّر اسمه في name عشان تطلع بطاقته هو بس)',
+            parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'collected_last_month', 'due', 'renewals', 'vacant', 'summary', 'properties', 'owners', 'contracts', 'tenants'] }, name: { type: 'STRING', description: 'اسم الشخص لما يسأل عن أملاك شخص معيّن (مع owners) — عشان تطلع بطاقته هو بس' } }, required: ['topic'] } },
           { name: 'open_item', description: 'يفتح صفحة عقار معيّن أو مستأجر معيّن بالاسم، والمحادثة تكمل. استخدمه لما يقول افتح عمارة كذا أو ورني المستأجر فلان',
             parameters: { type: 'OBJECT', properties: { kind: { type: 'STRING', enum: ['property', 'tenant'] }, name: { type: 'STRING' } }, required: ['kind', 'name'] } },
           { name: 'open_screen', description: 'يفتح صفحة في التطبيق مباشرة والمحادثة الصوتية تكمل. استخدمه بس لما يقول صراحة افتح أو وديني أو ورني الصفحة — مو لما يسأل سؤال عادي',
@@ -1194,8 +1247,23 @@ export function AiOrb() {
                           <Ionicons name="close" size={18} color="rgba(255,255,255,0.6)" />
                         </TouchableOpacity>
                       </View>
-                      <ScrollView style={{ maxHeight: 230 }}>
-                        <Text style={s.vCardText}>{voiceCard.text}</Text>
+                      {!!voiceCard.summary && <Text style={s.vCardSummary}>{voiceCard.summary}</Text>}
+                      <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
+                        {voiceCard.rows?.length ? (() => { const num = (v?: string) => Number(String(v ?? '').replace(/[^\d.]/g, '')) || 0; const mx = Math.max(0, ...voiceCard.rows!.map(r => /سنة|درهم|ريال|AED|SAR|EGP|﷼/.test(r.value ?? '') ? num(r.value) : 0)); return voiceCard.rows!.map((r, i) => (
+                          <TouchableOpacity key={i} disabled={!r.route} activeOpacity={0.7}
+                            onPress={() => { if (!r.route) return; setVoiceMini(true); voiceMiniRef.current = true; setOpen(false); setTimeout(() => router.push(r.route as any), 50); }}
+                            style={[s.vRow, i > 0 && s.vRowSep]} accessibilityLabel={r.route ? 'افتح ' + r.title : r.title}>
+                            <View style={{ flex: 1, gap: 2 }}>
+                              <Text style={s.vRowTitle} numberOfLines={1}>{r.title}</Text>
+                              {!!r.sub && <Text style={[s.vRowSub, r.tone === 'danger' && { color: '#ff9b9b' }]} numberOfLines={2}>{r.sub}</Text>}
+                              {mx > 0 && num(r.value) > 0 && /سنة|درهم|ريال|AED|SAR|EGP|﷼/.test(r.value ?? '') && (
+                                <View style={s.vBarTrack}><View style={[s.vBarFill, { width: `${Math.max(6, (num(r.value) / mx) * 100)}%` as any, backgroundColor: r.tone === 'danger' ? '#ff6b6b' : '#7cb0ff' }]} /></View>
+                              )}
+                            </View>
+                            {!!r.value && <Text style={[s.vRowValue, r.tone === 'danger' && { color: '#ff8a8a' }]} numberOfLines={1}>{r.value}</Text>}
+                            {!!r.route && <Ionicons name="chevron-back" size={16} color="rgba(255,255,255,0.4)" />}
+                          </TouchableOpacity>
+                        )); })() : <Text style={s.vCardText}>{voiceCard.text}</Text>}
                       </ScrollView>
                     </View>
                   )}
@@ -1209,6 +1277,7 @@ export function AiOrb() {
                   <Ionicons name="close" size={32} color="#fff" />
                 </TouchableOpacity>
               </View>
+              <Text style={[s.disclaimer, { color: 'rgba(255,255,255,0.45)', marginTop: 14 }]}>سند ذكاء اصطناعي وممكن يغلط. تأكد من الأرقام المهمة من صفحاتها.</Text>
             </View>
           )}
 
@@ -1280,6 +1349,7 @@ export function AiOrb() {
               </TouchableOpacity>
               )}
             </View>
+            <Text style={[s.disclaimer, { color: colors.textMuted }]}>سند ذكاء اصطناعي وممكن يغلط. تأكد من الأرقام المهمة من صفحاتها.</Text>
             </>
           )}
         </View>
@@ -1332,6 +1402,14 @@ const s = StyleSheet.create({
   vAnswer: { color: '#ffffff', fontSize: 21, lineHeight: 34, textAlign: 'center', fontWeight: '500' },
   vCard: { alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.07)', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderRadius: 18, padding: 16, gap: 8 },
   vCardTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  vCardSummary: { color: 'rgba(255,255,255,0.62)', fontSize: 13, textAlign: 'right' },
+  vRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
+  vBarTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.08)', marginTop: 5, overflow: 'hidden' },
+  vBarFill: { height: 4, borderRadius: 2 },
+  vRowSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)' },
+  vRowTitle: { color: '#fff', fontSize: 15, fontWeight: '600', textAlign: 'right' },
+  vRowSub: { color: 'rgba(255,255,255,0.6)', fontSize: 12.5, textAlign: 'right' },
+  vRowValue: { color: '#fff', fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   vCardText: { color: 'rgba(255,255,255,0.88)', fontSize: 15, lineHeight: 26, textAlign: 'right' },
   vLink: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', paddingVertical: 12, paddingHorizontal: 22, borderRadius: 26, marginBottom: 22 },
   vLinkText: { color: '#070b16', fontSize: 15, fontWeight: '700' },
@@ -1339,6 +1417,7 @@ const s = StyleSheet.create({
   miniBar: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0d1530', borderRadius: 28, paddingVertical: 10, paddingStart: 16, paddingEnd: 8, maxWidth: 520, alignSelf: 'stretch', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   miniText: { flex: 1, color: '#fff', fontSize: 14, fontWeight: '600' },
   miniEnd: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#e5484d', alignItems: 'center', justifyContent: 'center' },
+  disclaimer: { fontSize: 11.5, textAlign: 'center', marginTop: 6, marginBottom: 2, paddingHorizontal: 16, lineHeight: 16 },
   vControls: { flexDirection: 'row', gap: 36, alignItems: 'center', justifyContent: 'center' },
   vBtn: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
   voiceState: { fontSize: 18, fontWeight: '700', textAlign: 'center' },

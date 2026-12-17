@@ -122,7 +122,12 @@ export function startLive(key: string, system: string, mic: OpenMic, voice: stri
     stop() { closed = true; cleanup(); try { ws?.close(); } catch {} },
     /** ضغطة الكرة وهو يتكلم: يسكت ويسمعك */
     interrupt() { stopAudio(); turnOpen = false; h.onState('listening'); },
-    setMuted(b: boolean) { muted = b; },
+    /** كتم المايك: ما ينرسل أي صوت، والمايك نفسه يتقفل، ونقول للسيرفر إن الكلام انتهى عشان ما يجاوب على نص جملة */
+    setMuted(b: boolean) {
+      muted = b;
+      try { mic.stream.getAudioTracks().forEach((t: MediaStreamTrack) => { t.enabled = !b; }); } catch {}
+      if (b) { try { if (ready && ws?.readyState === 1) ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch {} }
+    },
     /** نص يوصل للنموذج كأنه رسالة (مثلاً تصحيح لغة) */
     sendText(t: string) { try { turnOpen = true; ws?.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: t }] }], turnComplete: true } })); } catch {} },
     get open() { return ready && !closed; },
