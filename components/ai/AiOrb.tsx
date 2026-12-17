@@ -253,7 +253,8 @@ export function AiOrb() {
   const micRef = useRef<OpenMic | null>(null);
   const liveRef = useRef<ReturnType<typeof startLive> | null>(null);
   const [micMuted, setMicMuted] = useState(false);
-  const [voiceCard, setVoiceCard] = useState<{ title: string; text: string } | null>(null); // تفاصيل يعرضها سند على الشاشة وهو يتكلم
+  const [voiceCard, setVoiceCard] = useState<{ title: string; text: string } | null>(null);
+  const [voiceLink, setVoiceLink] = useState<{ route: string; label: string } | null>(null); // تفاصيل يعرضها سند على الشاشة وهو يتكلم
   const micP = useRef<Promise<OpenMic | null> | null>(null);
   const srOkRef = useRef(true); // التعرّف على الكلام شغال؟ (الآيفون يقفله أحياناً بعد أول جواب)
   const vtrace = useRef<string[]>([]);
@@ -479,7 +480,7 @@ export function AiOrb() {
     voiceOnRef.current = false;
     setVoiceOn(false); setVoiceState('listening');
     listenStopRef.current?.(); listenStopRef.current = null;
-    try { liveRef.current?.stop(); } catch {} liveRef.current = null; setMicMuted(false); setVoiceCard(null);
+    try { liveRef.current?.stop(); } catch {} liveRef.current = null; setMicMuted(false); setVoiceCard(null); setVoiceLink(null);
     closeMic(micRef.current); micRef.current = null;
     if (micP.current) { micP.current.then(m => closeMic(m)).catch(() => {}); micP.current = null; }
     stopClip();
@@ -688,10 +689,12 @@ export function AiOrb() {
               return a ? 'انعرضت على الشاشة. ' + a.text.replace(/\*\*/g, '').slice(0, 600) : 'ما فيه بيانات';
             }
             if (name === 'open_screen') {
+              const screenNames: Record<string, string> = { payments: 'افتح الدفعات', cheques: 'افتح الشيكات', contracts: 'افتح العقود', tenants: 'افتح المستأجرين', properties: 'افتح العقارات', maintenance: 'افتح الصيانة', reports: 'افتح التقارير', collections: 'افتح التحصيل', calendar: 'افتح التقويم' };
               const routes: Record<string, string> = { payments: '/payments', cheques: '/cheques', contracts: '/contracts', tenants: '/tenants', properties: '/properties', maintenance: '/maintenance', reports: '/financial-reports', collections: '/collections', calendar: '/calendar' };
               const r = routes[String(args?.screen)]; if (!r) return 'صفحة غير معروفة';
-              setTimeout(() => { endVoice(); setOpen(false); router.push(r as any); }, 1800);
-              return 'بتنفتح الصفحة بعد ما تخلص جملتك';
+              // ما نسكّر المحادثة لحالنا: نطلّع زر، والمستخدم يضغطه لو يبي يروح
+              setVoiceLink({ route: r, label: screenNames[String(args?.screen)] || 'افتح الصفحة' });
+              return 'طلع للمستخدم زر يفتح الصفحة. قل له يضغطه لو يبي.';
             }
             return 'أداة غير معروفة';
           },
@@ -699,7 +702,7 @@ export function AiOrb() {
         }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين وقل إنك تسمعه.)`, [
           { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت',
             parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'due', 'renewals', 'vacant', 'summary'] } }, required: ['topic'] } },
-          { name: 'open_screen', description: 'يفتح صفحة في التطبيق لما يطلب المستخدم يشوفها أو يروح لها',
+          { name: 'open_screen', description: 'يطلّع للمستخدم زر يفتح صفحة في التطبيق. استخدمه بس لما يقول صراحة افتح أو وديني أو أبي أشوف الصفحة — مو لما يسأل سؤال عادي',
             parameters: { type: 'OBJECT', properties: { screen: { type: 'STRING', enum: ['payments', 'cheques', 'contracts', 'tenants', 'properties', 'maintenance', 'reports', 'collections', 'calendar'] } }, required: ['screen'] } },
         ]);
         liveRef.current = lv;
@@ -1037,6 +1040,12 @@ export function AiOrb() {
                   )}
                 </View>
               </View>
+              {!!voiceLink && (
+                <TouchableOpacity onPress={() => { const r = voiceLink.route; endVoice(); setOpen(false); router.push(r as any); }} style={s.vLink} accessibilityLabel={voiceLink.label}>
+                  <Ionicons name="open-outline" size={18} color="#070b16" />
+                  <Text style={s.vLinkText}>{voiceLink.label}</Text>
+                </TouchableOpacity>
+              )}
               <View style={s.vControls}>
                 <TouchableOpacity onPress={() => { const m = !micMuted; setMicMuted(m); liveRef.current?.setMuted(m); }} style={[s.vBtn, { backgroundColor: micMuted ? '#ffffff' : 'rgba(255,255,255,0.12)' }]} accessibilityLabel={micMuted ? 'شغّل المايك' : 'اكتم المايك'}>
                   <Ionicons name={micMuted ? 'mic-off' : 'mic'} size={28} color={micMuted ? '#070b16' : '#fff'} />
@@ -1169,6 +1178,8 @@ const s = StyleSheet.create({
   vCard: { alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.07)', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderRadius: 18, padding: 16, gap: 8 },
   vCardTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
   vCardText: { color: 'rgba(255,255,255,0.88)', fontSize: 15, lineHeight: 26, textAlign: 'right' },
+  vLink: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', paddingVertical: 12, paddingHorizontal: 22, borderRadius: 26, marginBottom: 22 },
+  vLinkText: { color: '#070b16', fontSize: 15, fontWeight: '700' },
   vControls: { flexDirection: 'row', gap: 36, alignItems: 'center', justifyContent: 'center' },
   vBtn: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
   voiceState: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
