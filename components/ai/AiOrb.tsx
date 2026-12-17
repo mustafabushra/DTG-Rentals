@@ -350,13 +350,39 @@ export function AiOrb() {
   const uid = String(currentUser?.id ?? '');
   const ownerModeEarly = isOwner || previewing;
   // حقائق جاهزة محسوبة من التطبيق (نفس أجوبة سند الفورية) — تنعطى للمحادثة المباشرة عشان أرقامها تطلع صح
+  // الملاك والمستفيدين: المالك القانوني للعقار ≠ المستفيد من إيجار الوحدة (unit.ownerId).
+  // لكل مالك: العقارات المسجّلة باسمه، والوحدات اللي هو مستفيد من إيجارها (حتى لو العقار باسم غيره).
+  const ownersDetail = (): string[] => {
+    try {
+      const P = properties ?? [], U = units ?? [], C = contracts ?? [], T = tenants ?? [];
+      const pName = (id: string) => P.find((p: any) => p.id === id)?.name || 'عقار';
+      const unitLine = (u: any) => {
+        const c = C.find((c: any) => c.unitId === u.id && c.status === 'active');
+        const tn = c ? T.find((t: any) => t.id === c.tenantId)?.name : '';
+        const cur = u.currency || P.find((p: any) => p.id === u.propertyId)?.currency || '';
+        return `وحدة ${u.number} في ${pName(u.propertyId)}${u.annualRent ? ` (إيجار سنوي ${Math.round(u.annualRent).toLocaleString('en-US')} ${cur})` : ''}${tn ? `، المستأجر ${tn}` : '، فاضية'}`;
+      };
+      return (owners ?? []).map((o: any) => {
+        const legal = P.filter((p: any) => p.ownerId === o.id);
+        const benef = U.filter((u: any) => (u.ownerId || P.find((p: any) => p.id === u.propertyId)?.ownerId) === o.id);
+        const elsewhere = benef.filter((u: any) => P.find((p: any) => p.id === u.propertyId)?.ownerId !== o.id);
+        const toOthers = U.filter((u: any) => legal.some((p: any) => p.id === u.propertyId) && u.ownerId && u.ownerId !== o.id);
+        const nm = (id: string) => (owners ?? []).find((x: any) => x.id === id)?.name || 'مالك آخر';
+        const parts = [`- ${o.name}: مالك قانوني لـ ${legal.length} عقار${legal.length ? ` (${legal.map((p: any) => p.name).join('، ')})` : ''}.`];
+        parts.push(`  مستفيد من إيجار ${benef.length} وحدة${benef.length ? ':\n' + benef.map((u: any) => '    • ' + unitLine(u)).join('\n') : ''}`);
+        if (elsewhere.length) parts.push(`  منها ${elsewhere.length} وحدة في عقار مسجّل باسم ${[...new Set(elsewhere.map((u: any) => nm(P.find((p: any) => p.id === u.propertyId)?.ownerId)))].join(' و')} (هو المستفيد والعقار مو باسمه).`);
+        if (toOthers.length) parts.push(`  وحدات في عقاراته إيجارها لغيره: ${toOthers.map((u: any) => `وحدة ${u.number} → ${nm(u.ownerId)}`).join('، ')}.`);
+        return parts.join('\n');
+      });
+    } catch { return []; }
+  };
   const liveFacts = () => {
     const data = { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] };
     const o = { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME };
     const qs: [string, string][] = [['المتأخرين', 'مين المتأخرين'], ['الشيكات', 'الشيكات المستحقة'], ['اللي دفعوا هذا الشهر', 'مين دفع هذا الشهر'], ['تحصيل هذا الشهر', 'تحصيل الشهر'],
       ['تحصيل الشهر اللي فات', 'تحصيل الشهر اللي فات'], ['تحصيل السنة', 'تحصيل السنه'], ['المستحق باقي الشهر', 'الدفعات المستحقة'], ['العقود اللي تنتهي', 'العقود اللي تنتهي'],
       ['الإشغال والشاغر', 'الوحدات الشاغرة'], ['عدد العقارات', 'كم عدد العقارات'], ['عدد الوحدات', 'كم عدد الوحدات'], ['عدد المستأجرين', 'كم عدد المستأجرين'], ['عدد العقود', 'كم عدد العقود'], ['ملخص اليوم', 'ملخص']];
-    const extra = `## الملاك\nعدد الملاك ${(owners ?? []).length}: ${(owners ?? []).map((o: any) => o.name).join('، ')}\n\n## العقارات\n${(properties ?? []).map((p: any) => p.name).join('، ')}`;
+    const extra = `## الملاك والمستفيدين\nعدد الملاك ${(owners ?? []).length}. "المالك القانوني" = العقار مسجّل باسمه. "المستفيد" = هو اللي ياخذ إيجار الوحدة، حتى لو العقار باسم غيره (مثلاً العقار باسم الأم والإيجار لولدها). لما يسألون عن عقارات أو أملاك شخص، اذكر الاثنين.\n${ownersDetail().join('\n')}\n\n## العقارات\n${(properties ?? []).map((p: any) => p.name).join('، ')}`;
     return extra + '\n\n' + qs.map(([t, q]) => { try { const a = instantAnswer(q, data, o); return a ? `## ${t}\n${a.text.replace(/\*\*/g, '')}` : ''; } catch { return ''; } }).filter(Boolean).join('\n\n');
   };
   // يبادر: أهم تنبيهات اليوم (شيكات/دفعات تستحق اليوم أو بكرة، عقود تنتهي خلال أسبوع، متأخرات) — يقولها لحاله أول ما تفتح المحادثة
@@ -779,7 +805,7 @@ export function AiOrb() {
               const list = (title: string, lines: string[]) => { const text = lines.join('\n'); setVoiceCard({ title, text }); showUp(); return 'انعرضت على شاشته. لا تعيد اللي قلته — لو ما قلت الخلاصة قلها بجملة وحدة، وإلا اسكت. للمعلومة: ' + text.slice(0, 600); };
               const actv = (contracts ?? []).filter((c: any) => c.status === 'active');
               if (t === 'properties') return list(`العقارات (${(properties ?? []).length})`, (properties ?? []).map((p: any) => `- ${p.name}: ${(units ?? []).filter((u: any) => u.propertyId === p.id).length} وحدة`));
-              if (t === 'owners') return list(`الملاك (${(owners ?? []).length})`, (owners ?? []).map((o: any) => `- ${o.name}: ${(properties ?? []).filter((p: any) => p.ownerId === o.id).length} عقار`));
+              if (t === 'owners') return list(`الملاك والمستفيدين (${(owners ?? []).length})`, ownersDetail());
               if (t === 'tenants') { const ids = new Set(actv.map((c: any) => c.tenantId)); const ts = (tenants ?? []).filter((x: any) => ids.has(x.id)); return list(`المستأجرين الحاليين (${ts.length})`, ts.map((x: any) => `- ${x.name}`)); }
               if (t === 'contracts') return list(`العقود السارية (${actv.length})`, actv.map((c: any) => `- ${(tenants ?? []).find((x: any) => x.id === c.tenantId)?.name || 'مستأجر'}: ينتهي ${String(c.endDate ?? '').slice(0, 10)}`));
               if (t === 'collected_last_month') map.collected_last_month = ['تحصيل الشهر اللي فات', 'تحصيل الشهر اللي فات'];
@@ -817,7 +843,7 @@ export function AiOrb() {
           },
           onLevel: v => { const el = typeof document !== 'undefined' ? document.querySelector('.dtg-voice-orb') as HTMLElement | null : null; if (el) el.style.setProperty('--lvl', v.toFixed(3)); },
         }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين${alert ? '، وبعدها نبّهه بجملة وحدة قصيرة على أهم شي اليوم: ' + alert : ''}، وقل إنك تسمعه.)`, [
-          { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت',
+          { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت. owners = الملاك وأملاك كل واحد والوحدات اللي هو مستفيد من إيجارها (استخدمه لما يسأل عن عقارات أو أملاك شخص)',
             parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'collected_last_month', 'due', 'renewals', 'vacant', 'summary', 'properties', 'owners', 'contracts', 'tenants'] } }, required: ['topic'] } },
           { name: 'open_item', description: 'يفتح صفحة عقار معيّن أو مستأجر معيّن بالاسم، والمحادثة تكمل. استخدمه لما يقول افتح عمارة كذا أو ورني المستأجر فلان',
             parameters: { type: 'OBJECT', properties: { kind: { type: 'STRING', enum: ['property', 'tenant'] }, name: { type: 'STRING' } }, required: ['kind', 'name'] } },
