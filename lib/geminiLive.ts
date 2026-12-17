@@ -123,6 +123,8 @@ export function startLive(key: string, system: string, mic: OpenMic, voice: stri
     /** ضغطة الكرة وهو يتكلم: يسكت ويسمعك */
     interrupt() { stopAudio(); turnOpen = false; h.onState('listening'); },
     setMuted(b: boolean) { muted = b; },
+    /** نص يوصل للنموذج كأنه رسالة (مثلاً تصحيح لغة) */
+    sendText(t: string) { try { turnOpen = true; ws?.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: t }] }], turnComplete: true } })); } catch {} },
     get open() { return ready && !closed; },
   };
 }

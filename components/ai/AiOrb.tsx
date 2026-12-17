@@ -254,6 +254,7 @@ export function AiOrb() {
   const liveRef = useRef<ReturnType<typeof startLive> | null>(null);
   const [micMuted, setMicMuted] = useState(false);
   const [voiceCard, setVoiceCard] = useState<{ title: string; text: string } | null>(null);
+  const langFixRef = useRef(false);
   const [voiceLink, setVoiceLink] = useState<{ route: string; label: string } | null>(null); // تفاصيل يعرضها سند على الشاشة وهو يتكلم
   const micP = useRef<Promise<OpenMic | null> | null>(null);
   const srOkRef = useRef(true); // التعرّف على الكلام شغال؟ (الآيفون يقفله أحياناً بعد أول جواب)
@@ -660,7 +661,19 @@ export function AiOrb() {
         const lv = startLive(key, system, mic, VOICE_NAME, {
           onState: st => { if (!voiceOnRef.current) return; setVoiceState(st === 'connecting' ? 'thinking' : st); if (st === 'thinking') { setVoiceAnswer(''); } },
           onUserText: t => { lastUser = t; setVoiceLive(t); },
-          onModelText: t => setVoiceAnswer(t),
+          onModelText: t => {
+            // حارس اللغة: لو قلب ياباني/هندي/روسي... أو صار الرد كله حروف لاتينية، نوقفه ونطلب الرد بالعربي
+            const ar = (t.match(/[\u0600-\u06FF]/g) || []).length, lat = (t.match(/[A-Za-z\u00C0-\u024F]/g) || []).length;
+            const alien = /[\u3040-\u30FF\u4E00-\u9FFF\u0900-\u097F\uAC00-\uD7AF\u0400-\u04FF\u0E00-\u0E7F]/.test(t);
+            if ((alien || (t.length > 12 && lat > ar * 2)) && !langFixRef.current) {
+              langFixRef.current = true; vlog('lang-fix');
+              liveRef.current?.interrupt(); setVoiceAnswer('');
+              liveRef.current?.sendText('(رد على آخر سؤال بالعربي السعودي بس، ولا تستخدم أي لغة ثانية أبداً)');
+              setTimeout(() => { langFixRef.current = false; }, 6000);
+              return;
+            }
+            setVoiceAnswer(t);
+          },
           onTurnDone: (u, m) => {
             vlog('live-turn ' + (u || lastUser).length + '/' + m.length);
             if (!m || !(u || lastUser)) return; // التحية الأولى ما تنحفظ
