@@ -1,0 +1,153 @@
+greet_2	هلا والله، تفضّل.
+greet_3	أهلين، وش تبي أشوف لك؟
+greet_4	معك، اسأل اللي تبي.
+salam_2	وعليكم السلام، حيّاك الله.
+welcome_2	ولا يهمك.
+welcome_3	حاضرين.
+welcome_4	تامر أمر.
+fine_2	الحمد لله، تمام.
+wait_2	ثانية أشيّك.
+wait_3	خلني أحسبها لك.
+wait_4	دقيقة بس.
+notund_2	ما وصلتني، ممكن تعيدها؟
+notund_3	ما فهمت قصدك، تقصد المتأخرين ولا الشيكات؟
+notund_4	وضّح لي أكثر، وش تبي تعرف بالضبط؟
+below_2	والتفاصيل قدامك.
+below_3	وشوف الأسماء تحت.
+below_4	والتفاصيل كلها على الشاشة.
+screen_2	الجواب قدامك على الشاشة.
+screen_3	كتبت لك الجواب تحت.
+cut_ok	أبشر.
+cut_sure	أكيد.
+cut_listen	أسمعك.
+cut_more	تبي شي ثاني؟
+cut_anything	لو تبي أي شي ثاني قل لي.
+cut_good	الوضع ممتاز.
+cut_attention	بس انتبه.
+cut_note	ومن باب العلم.
+cut_and_also	وفيه بعد.
+cut_nobody	ما فيه أحد.
+cut_nothing	ما فيه شي.
+cut_all_paid	كل المستأجرين دفعوا، ما شاء الله.
+cut_none_paid	للحين ما أحد دفع هذا الشهر.
+cut_no_due	ما فيه دفعات مستحقة.
+cut_no_cheques	ما فيه شيكات.
+cut_no_tenant	ما لقيت مستأجر بهذا الاسم.
+w_paid_one	دفع.
+w_paid_many	دفعوا.
+w_notpaid_one	ما دفع.
+w_notpaid_many	ما دفعوا.
+w_late_one	متأخر.
+w_late_many	متأخرين.
+w_owes	عليه.
+w_owe_many	عليهم.
+w_remaining	باقي.
+w_remaining_on_him	باقي عليه.
+w_ends	ينتهي.
+w_end_many	تنتهي.
+w_his_contract	عقده.
+w_contract_of	عقد.
+w_on_date	بتاريخ.
+w_after	بعد.
+w_before	قبل.
+w_in	في.
+w_from	من.
+w_to	إلى.
+w_until	لين.
+w_only	بس.
+w_about	حوالي.
+w_more_than	أكثر من.
+w_less_than	أقل من.
+w_and_remaining	وباقي.
+w_total	الإجمالي.
+w_amount	مبلغ.
+w_rent	إيجار.
+w_deposit	تأمين.
+w_payment	دفعة.
+w_payments	دفعات.
+w_installment	قسط.
+w_installments	أقساط.
+w_day	يوم.
+w_days	أيام.
+w_two_days	يومين.
+w_week	أسبوع.
+w_weeks	أسابيع.
+w_month	شهر.
+w_months	شهور.
+w_two_months	شهرين.
+w_year	سنة.
+w_today	اليوم.
+w_tomorrow	بكرة.
+w_yesterday	أمس.
+w_this_week	هذا الأسبوع.
+w_next_week	الأسبوع الجاي.
+w_this_month	هذا الشهر.
+w_next_month	الشهر الجاي.
+w_last_month	الشهر اللي فات.
+w_this_year	هذي السنة.
+w_apartment	شقة.
+w_apartments	شقق.
+w_unit_no	وحدة رقم.
+w_building	عمارة.
+w_villa	فيلا.
+w_shop	محل.
+w_shops	محلات.
+w_office	مكتب.
+w_tenant	مستأجر.
+w_tenants	مستأجرين.
+w_owner	المالك.
+w_cheque	شيك.
+w_cheques	شيكات.
+w_deposited	انودع.
+w_bounced	رجع.
+w_due	مستحق.
+w_dues	مستحقة.
+w_rented	مؤجرة.
+w_vacant	فاضية.
+w_vacant_many	فاضيات.
+w_occupancy	الإشغال.
+w_percent	بالمية.
+w_maintenance	صيانة.
+w_request	طلب.
+w_requests	طلبات.
+w_open	مفتوح.
+w_expenses	مصاريف.
+w_income	دخل.
+w_collected	انحصّل.
+m_1	يناير.
+m_2	فبراير.
+m_3	مارس.
+m_4	أبريل.
+m_5	مايو.
+m_6	يونيو.
+m_7	يوليو.
+m_8	أغسطس.
+m_9	سبتمبر.
+m_10	أكتوبر.
+m_11	نوفمبر.
+m_12	ديسمبر.
+n_first	أول.
+n_half	نص.
+n_quarter	ربع.
+n_hundred_thousand	مية ألف.
+n_two_hundred_thousand	ميتين ألف.
+t_overdue_1	عندك متأخر واحد.
+t_overdue_2	عندك متأخرين اثنين.
+t_paid_1	مستأجر واحد دفع هذا الشهر.
+t_paid_2	مستأجرين اثنين دفعوا هذا الشهر.
+t_contract_1	عقد واحد بينتهي قريب.
+t_contract_2	عقدين بينتهون قريب.
+t_cheque_1	عندك شيك واحد مستحق.
+t_cheque_2	عندك شيكين مستحقين.
+t_vacant_1	عندك وحدة فاضية وحدة.
+t_vacant_2	عندك وحدتين فاضيات.
+q_paid	هذول اللي دفعوا هذا الشهر.
+q_unpaid	وهذول اللي ما دفعوا للحين.
+q_ending	وهذي العقود اللي بتنتهي قريب.
+q_cheques_week	وهذي الشيكات اللي تستحق هالأسبوع.
+q_maint	وهذي طلبات الصيانة المفتوحة.
+q_expenses	وهذي مصاريف هذا الشهر.
+q_tenant_ok	وضعه تمام، ما عليه شي.
+q_tenant_owes	عليه مبلغ متأخر.
+q_recommend_call	أنصحك تتواصل معه.
+q_reminder	تبيني أذكّرك فيه؟
