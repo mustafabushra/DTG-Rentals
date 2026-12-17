@@ -354,7 +354,7 @@ export function AiOrb() {
     const data = { properties: properties ?? [], units: units ?? [], contracts: contracts ?? [], tenants: tenants ?? [], payments: payments ?? [], bookings: bookings ?? [] };
     const o = { userName: fullName, defaultCurrency: systemSettings?.currency ?? 'SAR', assistantName: ASSISTANT_NAME };
     const qs: [string, string][] = [['المتأخرين', 'مين المتأخرين'], ['الشيكات', 'الشيكات المستحقة'], ['اللي دفعوا هذا الشهر', 'مين دفع هذا الشهر'], ['تحصيل هذا الشهر', 'تحصيل الشهر'],
-      ['تحصيل الشهر اللي فات', 'تحصيل الشهر الماضي'], ['تحصيل السنة', 'تحصيل السنه'], ['المستحق باقي الشهر', 'الدفعات المستحقة'], ['العقود اللي تنتهي', 'العقود اللي تنتهي'],
+      ['تحصيل الشهر اللي فات', 'تحصيل الشهر اللي فات'], ['تحصيل السنة', 'تحصيل السنه'], ['المستحق باقي الشهر', 'الدفعات المستحقة'], ['العقود اللي تنتهي', 'العقود اللي تنتهي'],
       ['الإشغال والشاغر', 'الوحدات الشاغرة'], ['عدد العقارات', 'كم عدد العقارات'], ['عدد الوحدات', 'كم عدد الوحدات'], ['عدد المستأجرين', 'كم عدد المستأجرين'], ['عدد العقود', 'كم عدد العقود'], ['ملخص اليوم', 'ملخص']];
     const extra = `## الملاك\nعدد الملاك ${(owners ?? []).length}: ${(owners ?? []).map((o: any) => o.name).join('، ')}\n\n## العقارات\n${(properties ?? []).map((p: any) => p.name).join('، ')}`;
     return extra + '\n\n' + qs.map(([t, q]) => { try { const a = instantAnswer(q, data, o); return a ? `## ${t}\n${a.text.replace(/\*\*/g, '')}` : ''; } catch { return ''; } }).filter(Boolean).join('\n\n');

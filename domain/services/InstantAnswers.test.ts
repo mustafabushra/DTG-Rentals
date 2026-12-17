@@ -128,5 +128,7 @@ describe('سند — الأسئلة المتوقعة', () => {
     const now = ask('تحصيل الشهر')!.text, last = ask('تحصيل الشهر اللي فات')!.text;
     expect(now).toContain('ديسمبر'); expect(last).toContain('نوفمبر'); expect(now).not.toBe(last);
     expect(last).toContain('15,000 درهم');
+    // "الماضي" كان يتصحّح غلط لـ"الفاضي" فيجيب تحصيل هالشهر
+    expect(ask('تحصيل الشهر الماضي')!.text).toContain('نوفمبر');
   });
 });
