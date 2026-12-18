@@ -7,24 +7,26 @@ import React, { useEffect, useRef } from 'react';
 
 type VState = 'idle' | 'listening' | 'thinking' | 'speaking' | string;
 
-export function SanadSphere({ state, size = 220 }: { state: VState; size?: number }) {
+/** compact = الكرة الصغيرة اللي في زاوية التطبيق: نفس الشكل، موجات أقل، 30 إطار بالثانية، والمربع يطلع حواليها بدون ما يغيّر مكانها */
+export function SanadSphere({ state, size = 220, compact = false }: { state: VState; size?: number; compact?: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const stRef = useRef(state);
   stRef.current = state;
 
   useEffect(() => {
     const cv = ref.current; if (!cv) return;
-    const W = Math.round(size * 1.6), H = Math.round(size * 1.3);
+    const W = Math.round(size * (compact ? 1.7 : 1.6)), H = Math.round(size * (compact ? 1.7 : 1.3));
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     cv.width = W * dpr; cv.height = H * dpr;
     const ctx = cv.getContext('2d'); if (!ctx) return;
     ctx.scale(dpr, dpr);
     const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const cx = W / 2, cy = H * 0.46, R = size / 2;
+    const cx = W / 2, cy = compact ? H / 2 : H * 0.46, R = size / 2;
+    let lastDraw = 0;
     let raf = 0, lvl = 0, start = performance.now();
 
     const ring = (t: number, front: boolean) => {
-      const rx = R * 1.42, ry = R * (0.32 + 0.05 * Math.sin(t * 0.45)), tilt = -0.2 + 0.09 * Math.sin(t * 0.33);
+      const rx = R * (compact ? 1.3 : 1.42), ry = R * (0.32 + 0.05 * Math.sin(t * 0.45)), tilt = -0.2 + 0.09 * Math.sin(t * 0.33);
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(tilt);
       const g = ctx.createLinearGradient(-rx, 0, rx, 0);
       g.addColorStop(0, 'rgba(90,150,255,0.15)'); g.addColorStop(0.5, 'rgba(150,120,255,0.95)'); g.addColorStop(1, 'rgba(110,190,255,0.25)');
@@ -44,21 +46,25 @@ export function SanadSphere({ state, size = 220 }: { state: VState; size?: numbe
     };
 
     const frame = (now: number) => {
+      if (compact && now - lastDraw < 33) { raf = requestAnimationFrame(frame); return; }
+      lastDraw = now;
       const t = reduce ? 0 : (now - start) / 1000;
       const s = stRef.current;
       const target = Math.max(0, Math.min(1, Number((window as any).__sanadLvl) || 0));
       // لما يتكلم سند ما عندنا مستوى صوته دايماً، فنحرّك الموجة بنبض طبيعي
-      const synth = s === 'speaking' ? 0.35 + 0.3 * Math.abs(Math.sin(t * 5.3)) * Math.abs(Math.sin(t * 2.1 + 1)) : s === 'thinking' ? 0.12 + 0.08 * Math.sin(t * 9) : 0;
+      const synth = s === 'speaking' ? 0.35 + 0.3 * Math.abs(Math.sin(t * 5.3)) * Math.abs(Math.sin(t * 2.1 + 1)) : s === 'thinking' ? 0.12 + 0.08 * Math.sin(t * 9) : compact ? 0.22 + 0.14 * Math.sin(t * 1.6) : 0.06 + 0.05 * Math.sin(t * 1.3);
       lvl += (Math.max(target, synth) - lvl) * 0.25;
       const speed = s === 'thinking' ? 1.8 : s === 'speaking' ? 1.3 : 0.7;
 
       ctx.clearRect(0, 0, W, H);
 
       // انعكاس الضوء تحت الكرة
+      if (!compact) {
       const fl = ctx.createRadialGradient(cx, cy + R * 1.12, 2, cx, cy + R * 1.12, R * 1.1);
       fl.addColorStop(0, `rgba(110,120,255,${0.6 + lvl * 0.3})`); fl.addColorStop(1, 'rgba(60,60,200,0)');
       ctx.save(); ctx.scale(1, 0.18); ctx.fillStyle = fl;
       ctx.beginPath(); ctx.arc(cx, (cy + R * 1.12) / 0.18, R * 1.1, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
 
       // هالة حول الكرة
       const halo = ctx.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * 1.35);
@@ -77,14 +83,14 @@ export function SanadSphere({ state, size = 220 }: { state: VState; size?: numbe
       ctx.globalCompositeOperation = 'lighter';
       // الطبقة كلها تتمايل وتلف شوي حول مركز الكرة
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(0.12 * Math.sin(t * 0.25) + 0.05 * Math.sin(t * 0.9)); ctx.translate(-cx, -cy);
-      const N = 30;
+      const N = compact ? 14 : 30;
       for (let i = 0; i < N; i++) {
         const v = (i + 0.5) / N * 2 - 1;            // -1..1 من فوق لتحت
         if (Math.abs(v) < 0.07) continue;
         const purple = i % 4 === 1 || i % 7 === 3, hi = i % 5 === 2;
         const a = 0.14 + 0.22 * (1 - Math.abs(v));
         ctx.strokeStyle = hi ? `rgba(170,225,255,${a + 0.18})` : purple ? `rgba(150,95,255,${a})` : `rgba(60,140,255,${a})`;
-        ctx.lineWidth = hi ? 1.1 : R * (0.03 + 0.022 * (0.5 + 0.5 * Math.sin(i * 1.7 + t * 0.8)));
+        ctx.lineWidth = hi ? (compact ? 0.7 : 1.1) : R * (0.03 + 0.022 * (0.5 + 0.5 * Math.sin(i * 1.7 + t * 0.8)));
         ctx.beginPath();
         for (let k = 0; k <= 44; k++) {
           const x = -1.05 + (k / 44) * 2.1;
@@ -100,7 +106,7 @@ export function SanadSphere({ state, size = 220 }: { state: VState; size?: numbe
       ctx.restore();
 
       // خط موجة الصوت في النص
-      const bars = 46;
+      const bars = compact ? 18 : 46;
       for (let b = 0; b < bars; b++) {
         const x = -0.98 + (b / (bars - 1)) * 1.96;
         const env = Math.exp(-(x * x) / 0.22);
@@ -136,6 +142,10 @@ export function SanadSphere({ state, size = 220 }: { state: VState; size?: numbe
     return () => cancelAnimationFrame(raf);
   }, [size]);
 
+  if (compact) {
+    const ext = Math.round(size * 1.7), off = -Math.round((ext - size) / 2);
+    return React.createElement('canvas', { ref, 'aria-hidden': true, style: { position: 'absolute', left: off, top: off, width: ext, height: ext, pointerEvents: 'none', display: 'block' } });
+  }
   return React.createElement('canvas', {
     ref, 'aria-hidden': true,
     style: { width: Math.round(size * 1.6), height: Math.round(size * 1.3), display: 'block' },

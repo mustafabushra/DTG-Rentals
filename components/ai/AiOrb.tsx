@@ -121,9 +121,9 @@ function Orb({ onPress, size = ORB_SIZE }: { onPress?: () => void; size?: number
     'aria-label': onPress ? `اسأل ${ASSISTANT_NAME}` : undefined,
     tabIndex: onPress ? 0 : undefined,
     onKeyDown: onPress ? (e: any) => { if (e.key === 'Enter' || e.key === ' ') onPress(); } : undefined,
-    className: 'dtg-orb',
-    style: { width: size, height: size },
-  });
+    className: 'dtg-orb-live',
+    style: { width: size, height: size, position: 'relative', borderRadius: '50%', cursor: 'pointer', flexShrink: 0 },
+  }, React.createElement(SanadSphere, { state: 'idle', size, compact: true }));
 }
 
 const ORB_CSS = `
