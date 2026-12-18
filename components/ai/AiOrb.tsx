@@ -1227,7 +1227,7 @@ export function AiOrb() {
             className: 'dtg-orb-fly' + (docked ? '' : ' is-center'),
             'aria-hidden': true,
             style: { left: orbRect.x, top: orbRect.y, width: orbRect.s, height: orbRect.s },
-          }, React.createElement('div', { className: 'dtg-orb' }))}
+          }, React.createElement(SanadSphere, { state: busy ? 'thinking' : 'idle', size: bigOrb, compact: true }))}
 
           {voiceOn && (
             <View style={[s.voiceWrap, { backgroundColor: '#070b16', paddingTop: desktop ? 20 : Math.max(20, insets.top + 8), paddingBottom: desktop ? 28 : Math.max(28, insets.bottom + 16) }, Platform.OS === 'web' ? ({ backgroundImage: 'radial-gradient(120% 70% at 50% 38%, #1c2f5c 0%, #0d1530 45%, #070b16 80%)' } as any) : null]}>

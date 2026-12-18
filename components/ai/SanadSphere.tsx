@@ -143,8 +143,8 @@ export function SanadSphere({ state, size = 220, compact = false }: { state: VSt
   }, [size]);
 
   if (compact) {
-    const ext = Math.round(size * 1.7), off = -Math.round((ext - size) / 2);
-    return React.createElement('canvas', { ref, 'aria-hidden': true, style: { position: 'absolute', left: off, top: off, width: ext, height: ext, pointerEvents: 'none', display: 'block' } });
+    // بالنسبة المئوية عشان لو الحاوية كبرت أو صغرت (مثل لما الكرة تطير لفوق) تتمدد معها بنعومة
+    return React.createElement('canvas', { ref, 'aria-hidden': true, style: { position: 'absolute', left: '-35%', top: '-35%', width: '170%', height: '170%', pointerEvents: 'none', display: 'block' } });
   }
   return React.createElement('canvas', {
     ref, 'aria-hidden': true,
