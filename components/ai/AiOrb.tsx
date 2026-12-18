@@ -25,6 +25,7 @@ import { snowEnabled, setSnowEnabled, SNOW_EVT } from '../ui/SnowOverlay';
 import { playClip, playBlob, playSequence, stopClip, unlockClips, preloadClips, type SanadClip } from '../../lib/sanadVoice';
 import { cachedAnswer, storeAnswer, recordQuestion, topQuestions, hashStr } from '../../lib/aiMemory';
 import { logQuestion, logBadAnswer } from '../../lib/sanadInsights';
+import { SanadSphere } from './SanadSphere';
 import { listMyChats, saveChat, deleteChat, newChatId, chatWhen, type AiChat } from '../../lib/aiChats';
 import type { ChatTurn } from '../../lib/assistantClient';
 
@@ -164,7 +165,7 @@ const ORB_CSS = `
 .dtg-rec-dot{width:10px;height:10px;border-radius:50%;background:#E5484D;flex-shrink:0;animation:dtgRecPulse 1s ease-in-out infinite}
 @keyframes dtgRecPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
 
-.dtg-voice-orb{animation:none!important; transform: scale(calc(1 + var(--lvl, 0) * 0.22)); transition: transform 90ms linear}
+.dtg-voice-orb{animation:none!important}
 .dtg-vdot{width:8px;height:8px;border-radius:50%;background:#5ad1a0;display:inline-block}
 .dtg-vdot.is-listening{animation:dtgVdot 1.4s ease-in-out infinite}
 .dtg-vdot.is-thinking{background:#f5c451;animation:dtgVdot .7s ease-in-out infinite}
@@ -608,7 +609,7 @@ export function AiOrb() {
   };
 
   // ── حلقة المحادثة الصوتية: يسمع ← يفكّر ← يتكلم ← يسمع ... لين تضغط إنهاء ──
-  const endVoice = () => {
+  const endVoice = () => { try { (window as any).__sanadLvl = 0; } catch {}
     vlog('end'); flushVlog();
     voiceOnRef.current = false;
     setVoiceOn(false); setVoiceState('listening');
@@ -916,7 +917,7 @@ export function AiOrb() {
             }
             return 'أداة غير معروفة';
           },
-          onLevel: v => { const el = typeof document !== 'undefined' ? document.querySelector('.dtg-voice-orb') as HTMLElement | null : null; if (el) el.style.setProperty('--lvl', v.toFixed(3)); },
+          onLevel: v => { try { (window as any).__sanadLvl = v; } catch {} const el = typeof document !== 'undefined' ? document.querySelector('.dtg-voice-orb') as HTMLElement | null : null; if (el) el.style.setProperty('--lvl', v.toFixed(3)); },
         }, `(المستخدم فتح المحادثة الصوتية الحين. رحّب فيه بالعربي${firstName ? ' باسمه ' + firstName : ''} بكلمتين${alert ? '، وبعدها نبّهه بجملة وحدة قصيرة على أهم شي اليوم: ' + alert : ''}، وقل إنك تسمعه.)`, [
           { name: 'show_details', description: 'يعرض تفاصيل موضوع على شاشة المستخدم (أسماء ومبالغ وتواريخ) وأنت تقول الخلاصة بالصوت. owners = الملاك وأملاك كل واحد والوحدات اللي له (لو سأل عن شخص معيّن مرّر اسمه في name عشان تطلع بطاقته هو بس)',
             parameters: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: ['overdue', 'cheques', 'paid', 'collected', 'collected_last_month', 'due', 'renewals', 'vacant', 'summary', 'properties', 'owners', 'contracts', 'tenants'] }, name: { type: 'STRING', description: 'اسم الشخص لما يسأل عن أملاك شخص معيّن (مع owners) — عشان تطلع بطاقته هو بس' } }, required: ['topic'] } },
@@ -1238,8 +1239,7 @@ export function AiOrb() {
               <View style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}>
                 <TouchableOpacity onPress={interruptVoice} activeOpacity={0.9} accessibilityLabel={voiceState === 'speaking' ? 'قاطع سند' : 'سند'}>
                   {Platform.OS === 'web'
-                    ? React.createElement('div', { className: 'dtg-orb-fly dtg-voice-orb is-' + voiceState, style: { position: 'relative', width: 210, height: 210 } },
-                        React.createElement('div', { className: 'dtg-orb' }))
+                    ? React.createElement('div', { className: 'dtg-voice-orb', style: { position: 'relative' } }, React.createElement(SanadSphere, { state: voiceState, size: 190 }))
                     : <Orb size={210} />}
                 </TouchableOpacity>
                 <View style={s.vCaptions}>
