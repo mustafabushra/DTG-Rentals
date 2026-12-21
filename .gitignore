@@ -9,3 +9,17 @@ firebase-debug.log
 *-debug.log
 .env.local
 .env.*.local
+
+# Secrets and keys (never commit)
+.env
+google-play-key.json
+*service-account*.json
+*.p8
+*.p12
+*.pem
+*.key
+*.jks
+*.keystore
+
+# Data exports
+dtg-backup*.json
