@@ -304,8 +304,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * المستخدم للتو — وهذا هو السبب الجذري لعودة الدفعات المؤكَّدة إلى قائمة المتأخرات.
    */
   const markOverdueInDb = useCallback((items: { id: string }[]) => {
+    // أول فتحة: البيانات تجي من نسخة الجهاز قبل ما يكتمل الدخول وتنضبط المؤسسة.
+    // getActiveOrgId يرمي خطأ متزامن هنا فيطيح التطبيق كله ("حدث خطأ غير متوقع") — فنتخطى الكتابة،
+    // والوسم في قاعدة البيانات يصير لما توصل بيانات Firestore (applyPaymentsSnapshot).
+    let org: string;
+    try { org = getActiveOrgId(); } catch { return; }
     items.forEach(p => {
-      updateIfFieldEquals(getActiveOrgId(), 'payments', p.id, 'status', 'pending', { status: 'overdue' })
+      updateIfFieldEquals(org, 'payments', p.id, 'status', 'pending', { status: 'overdue' })
         .then(r => { if (r !== 'updated') console.log(`[PAYMENTS] overdue not written for ${p.id}: ${r}`); })
         .catch(e => console.error(`[PAYMENTS] overdue write failed for ${p.id}`, e));
     });
@@ -870,6 +875,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const markedOverdueRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!userId) return;
+    try { getActiveOrgId(); } catch { return; } // المؤسسة لسه ما انضبطت (بيانات الجهاز قبل اكتمال الدخول)
     const today = new Date().toISOString().split('T')[0];
     const toMark = payments.filter(
       p => p.status === 'pending' && p.dueDate < today && !markedOverdueRef.current.has(p.id)
@@ -881,7 +887,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // كتابة مشروطة: 'pending' → 'overdue' فقط. لا يمكنها المرور فوق دفعة صارت 'paid'.
     markOverdueInDb(toMark);
     console.log('[PAYMENTS] marked overdue:', toMark.map(p => p.id));
-  }, [payments, userId, markOverdueInDb]);
+  }, [payments, userId, markOverdueInDb, dataLoading]);
 
   // مزامنة مرآة الدفعات — يقرأها التوفيق داخل التحميلات غير المتزامنة
   useEffect(() => { paymentsRef.current = payments; }, [payments]);
