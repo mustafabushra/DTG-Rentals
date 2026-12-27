@@ -73,7 +73,7 @@ function txMessage(e: any): string {
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const {
     currentUser, isAuthenticated, isOwner, previewing, canWrite, canDelete,
-    properties, units, contracts, payments, tenants, logAudit, updateMaintenance,
+    properties, units, contracts, payments, tenants, logAudit, updateMaintenance, archivedProperties,
   } = useApp();
 
   const [allExpenses, setAllExpenses] = useState<Expense[]>([]);
@@ -149,14 +149,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   // ── الرؤية: المالك (أو معاينة المالك) يرى مصاريف عقاراته فقط، بلا مصاريف المكتب ──
   const restrict = isOwner || previewing;
   const visiblePropIds = useMemo(() => new Set(properties.map(p => p.id)), [properties]);
+  // العقارات المؤرشفة: مصاريفها وسنداتها تختفي معها (سندات المكتب العامة تبقى)
+  const archivedIds = useMemo(() => new Set(archivedProperties.map(p => p.id)), [archivedProperties]);
   const expenses = useMemo(() => restrict
     ? allExpenses.filter(e => e.scope === 'property' && e.propertyId && visiblePropIds.has(e.propertyId))
-    : allExpenses,
-  [restrict, allExpenses, visiblePropIds]);
+    : archivedIds.size ? allExpenses.filter(e => !(e.propertyId && archivedIds.has(e.propertyId))) : allExpenses,
+  [restrict, allExpenses, visiblePropIds, archivedIds]);
   const vouchers = useMemo(() => restrict
     ? allVouchers.filter(v => v.propertyId && visiblePropIds.has(v.propertyId))
-    : allVouchers,
-  [restrict, allVouchers, visiblePropIds]);
+    : archivedIds.size ? allVouchers.filter(v => !(v.propertyId && archivedIds.has(v.propertyId))) : allVouchers,
+  [restrict, allVouchers, visiblePropIds, archivedIds]);
 
   const org = () => { try { return getActiveOrgId(); } catch { return orgId ?? ''; } };
 

@@ -18,9 +18,10 @@ import { formatDate } from '../data/mockData';
 
 export default function ArchiveScreen() {
   const { colors } = useAppTheme();
-  const { contracts, payments, tenants, units, properties } = useApp();
+  const { contracts, payments, tenants, units, properties, archivedProperties, setPropertyArchived, isAdmin } = useApp();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<'contracts' | 'tenants'>(params.tab === 'tenants' ? 'tenants' : 'contracts');
+  const [tab, setTab] = useState<'contracts' | 'tenants' | 'properties'>(
+    params.tab === 'tenants' ? 'tenants' : params.tab === 'properties' ? 'properties' : 'contracts');
   const [search, setSearch] = useState('');
 
   const today = new Date().toISOString().slice(0, 10);
@@ -60,6 +61,7 @@ export default function ArchiveScreen() {
         options={[
           { value: 'contracts', label: `العقود المنتهية ${archived.length}` },
           { value: 'tenants', label: `المستأجرين السابقين ${formerTenantIds.size}` },
+          ...(archivedProperties.length ? [{ value: 'properties', label: `العقارات ${archivedProperties.length}` }] : []),
         ]}
         value={tab}
         onChange={v => setTab(v as any)}
@@ -67,7 +69,27 @@ export default function ArchiveScreen() {
       <SearchBar value={search} onChangeText={setSearch} placeholder={tab === 'contracts' ? 'ابحث باسم المستأجر أو الوحدة أو رقم العقد...' : 'ابحث بالاسم أو الهاتف...'} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 8, paddingBottom: 40 }}>
-        {tab === 'contracts' ? (
+        {tab === 'properties' ? (
+          archivedProperties.filter(p => !q || (p.name ?? '').toLowerCase().includes(q)).map(p => (
+            <View key={p.id} style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={[styles.avatar, { backgroundColor: colors.textMuted }]}>
+                <Ionicons name="business-outline" size={18} color="#FFF" />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: colors.text, fontSize: 15, fontWeight: '700', textAlign: 'right' }}>{p.name}</Text>
+                <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'right' }}>
+                  {p.unitsCount} {p.unitsCount === 1 ? 'وحدة' : 'وحدات'}{p.archivedAt ? ` · مؤرشف ${formatDate(p.archivedAt.slice(0, 10))}` : ''}
+                </Text>
+              </View>
+              {isAdmin && (
+                <TouchableOpacity onPress={() => setPropertyArchived(p.id, false)} activeOpacity={0.8}
+                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: colors.primary }}>
+                  <Text style={{ color: colors.textInverse, fontSize: 13, fontWeight: '700' }}>استرجاع</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ))
+        ) : tab === 'contracts' ? (
           archivedList.length === 0
             ? <EmptyState icon="archive-outline" title="ما فيه عقود منتهية" subtitle={q ? 'ما لقيت نتائج' : 'العقود اللي تخلص وتنسدّ دفعاتها تنتقل هنا لحالها'} />
             : archivedList.map(c => <ContractCard key={c.id} contract={c} />)

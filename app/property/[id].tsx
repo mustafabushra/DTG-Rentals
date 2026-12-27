@@ -26,8 +26,9 @@ export default function PropertyDetailScreen() {
   const { colors } = useAppTheme();
   const { properties, owners, cities, units, maintenance, contracts, payments,
           propertyPhotos, addPropertyPhoto, removePropertyPhoto, setPropertyMainPhoto,
-          canWrite, canDelete, currentUser, systemSettings } = useApp();
+          canWrite, canDelete, currentUser, systemSettings, isAdmin, setPropertyArchived } = useApp();
   const [activeTab, setActiveTab] = useState<Tab>('units');
+  const [archiveAsk, setArchiveAsk] = useState(false);
   const { pending, pendingMode, blocked, clearBlocked, requestDelete, cancelDelete, confirmDelete } = useDelete();
 
   const property = properties.find(p => p.id === id);
@@ -216,6 +217,15 @@ export default function PropertyDetailScreen() {
           </View>
         )}
 
+        {isAdmin && (
+          <TouchableOpacity onPress={() => setArchiveAsk(true)} activeOpacity={0.85}
+            style={{ marginHorizontal: Theme.spacing.base, marginTop: Theme.spacing.lg, paddingVertical: 13, borderRadius: Theme.radius.md,
+              borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="archive-outline" size={18} color={colors.textSecondary} />
+            <Text style={{ color: colors.textSecondary, fontSize: 15, fontWeight: '600' }}>انقل العقار للأرشيف</Text>
+          </TouchableOpacity>
+        )}
+
         {canDelete && (
           <DeleteButton
             variant="full"
@@ -238,6 +248,15 @@ export default function PropertyDetailScreen() {
         <Ionicons name="add" size={28} color="#FFFFFF" />
       </TouchableOpacity>}
 
+      <ConfirmModal
+        visible={archiveAsk}
+        onClose={() => setArchiveAsk(false)}
+        onConfirm={() => { setArchiveAsk(false); setPropertyArchived(id!, true); router.back(); }}
+        title="نقل العقار للأرشيف"
+        message={`"${property.name}" ووحداته وعقوده ودفعاته بتختفي من التطبيق كله: الرئيسية والتقارير والتنبيهات وسند. ما ينحذف منها شيء، وترجّعها من صفحة الأرشيف وقت ما تبغى.`}
+        confirmLabel="انقله للأرشيف"
+        variant="warning"
+      />
       <ConfirmModal
         visible={!!pending}
         onClose={cancelDelete}

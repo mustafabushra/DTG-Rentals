@@ -18,13 +18,13 @@ import { getCurrency, resolvePaymentCurrency } from '../utils/currency';
 export default function RecordPaymentScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { contracts, payments, tenants, units, properties, updatePayment } = useApp();
+  const { contracts, payments, tenants, units, properties, updatePayment, addPayment } = useApp();
   const { issueReceiptForPayment } = useFinance();
   const { contractId: preselectedContractId } = useLocalSearchParams<{ contractId?: string }>();
 
   const [form, setForm] = useState({
     contractId: preselectedContractId ?? '', installmentId: '', paidDate: new Date().toISOString().split('T')[0],
-    method: '', referenceNumber: '', notes: '',
+    method: '', referenceNumber: '', notes: '', amount: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -50,6 +50,8 @@ export default function RecordPaymentScreen() {
   });
 
   const selectedInstallment = pendingInstallments.find(p => p.id === form.installmentId);
+  const selectedContract = contracts.find(c => c.id === form.contractId);
+  const isVariable = !!selectedContract?.variableIncome;
 
   const methodOptions = [
     { label: 'تحويل بنكي', value: 'transfer' },
@@ -60,7 +62,9 @@ export default function RecordPaymentScreen() {
   const validate = () => {
     const e: Record<string, string> = {};
     if (!form.contractId) e.contractId = 'العقد مطلوب';
-    if (!form.installmentId) e.installmentId = 'القسط مطلوب';
+    if (isVariable) {
+      if (!(Number(form.amount) > 0)) e.amount = 'اكتب المبلغ اللي وصل';
+    } else if (!form.installmentId) e.installmentId = 'القسط مطلوب';
     if (!form.paidDate) e.paidDate = 'تاريخ الدفع مطلوب';
     if (!form.method) e.method = 'طريقة الدفع مطلوبة';
     setErrors(e);
@@ -69,6 +73,26 @@ export default function RecordPaymentScreen() {
 
   const handleSave = () => {
     if (!validate()) return;
+    if (isVariable && selectedContract) {
+      const n = payments.filter(p => p.contractId === selectedContract.id).length + 1;
+      addPayment({
+        id: `pay_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        receiptNumber: `RCP-${String(Date.now()).slice(-4)}`,
+        contractId: selectedContract.id,
+        ...(selectedContract.ownerId ? { ownerId: selectedContract.ownerId } : {}),
+        amount: Math.round(Number(form.amount) * 100) / 100,
+        dueDate: form.paidDate,
+        paidDate: form.paidDate,
+        method: form.method as any,
+        status: 'paid',
+        installmentNumber: n,
+        ...(form.referenceNumber.trim() ? { referenceNumber: form.referenceNumber.trim() } : {}),
+        ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+        ...(selectedContract.currency ? { currency: selectedContract.currency } : {}),
+      });
+      router.back();
+      return;
+    }
     const receiptOverride = { paidDate: form.paidDate, method: form.method, referenceNumber: form.referenceNumber.trim() || undefined };
     updatePayment(form.installmentId, {
       status: 'paid',
@@ -117,7 +141,13 @@ export default function RecordPaymentScreen() {
           error={errors.contractId}
         />
 
-        {form.contractId && (
+        {form.contractId && isVariable && (
+          <FormInput label="المبلغ اللي وصل هذا الشهر" value={form.amount} onChangeText={set('amount')}
+            keyboardType="decimal-pad" required icon="cash-outline" error={errors.amount}
+            placeholder="دخل متغيّر — اكتب مبلغ التحويل" />
+        )}
+
+        {form.contractId && !isVariable && (
           <FormSelect
             label="القسط المستحق"
             value={form.installmentId}

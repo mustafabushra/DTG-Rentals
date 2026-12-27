@@ -74,6 +74,9 @@ export interface Property {
   deedNumber?: string;      // رقم الصك (اختياري)
   area?: number;            // المساحة بالمتر المربع (اختياري)
   unitStructure?: UnitStructure; // single = وحدة رئيسية تلقائية، multi = وحدات يضيفها المستخدم
+  /** مؤرشف: يختفي هو ووحداته وعقوده ودفعاته من التطبيق كله، ويرجع من صفحة الأرشيف */
+  archived?: boolean;
+  archivedAt?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -176,6 +179,9 @@ export interface Contract {
   usage?: import('../domain/services/RegistrationService').ContractUsage;
   /** التوثيق الرسمي: إيجار، إيجاري، توثيق، تصديق البلدية، الشهر العقاري */
   registration?: import('../domain/services/RegistrationService').ContractRegistration | null;
+  /** دخل شهري متغيّر: شركة تشغيل (مثل FM Living) تحوّل كل شهر مبلغ حسب دخلها.
+   *  ما له جدول أقساط ولا تأخير — كل تحويل يتسجّل بمبلغه الفعلي. */
+  variableIncome?: boolean;
 }
 
 export interface Payment {

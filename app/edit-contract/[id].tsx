@@ -21,7 +21,7 @@ export default function EditContractScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { contracts, updateContract, units, properties } = useApp();
+  const { contracts, updateContract, units, properties, payments } = useApp();
 
   const contract = contracts.find(c => c.id === id);
   const unit = units.find(u => u.id === contract?.unitId);
@@ -42,12 +42,14 @@ export default function EditContractScreen() {
     regSystem: ((contract as any)?.registration?.system ?? '') as RegistrationSystem | '',
     regNumber: (contract as any)?.registration?.number ?? '',
     regDate: (contract as any)?.registration?.date ?? '',
+    incomeMode: contract?.variableIncome ? 'variable' : 'fixed',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [pendingData, setPendingData] = useState<any>(null);
+  const [variableConfirm, setVariableConfirm] = useState<any>(null);
 
   useEffect(() => {
     if (contract) {
@@ -65,6 +67,7 @@ export default function EditContractScreen() {
         regSystem: ((contract as any).registration?.system ?? '') as RegistrationSystem | '',
         regNumber: (contract as any).registration?.number ?? '',
         regDate: (contract as any).registration?.date ?? '',
+        incomeMode: contract.variableIncome ? 'variable' : 'fixed',
       });
     }
   }, [contract?.id]);
@@ -82,7 +85,7 @@ export default function EditContractScreen() {
     if (!form.endDate) e.endDate = 'تاريخ النهاية مطلوب';
     if (form.endDate && form.startDate && form.endDate <= form.startDate) e.endDate = 'تاريخ النهاية يجب أن يكون بعد البداية';
     if (!form.annualValue || isNaN(Number(form.annualValue))) e.annualValue = 'القيمة السنوية مطلوبة';
-    if (!form.installmentsCount || isNaN(Number(form.installmentsCount))) e.installmentsCount = 'عدد الأقساط مطلوب';
+    if (form.incomeMode !== 'variable' && (!form.installmentsCount || isNaN(Number(form.installmentsCount)))) e.installmentsCount = 'عدد الأقساط مطلوب';
     const dep = DepositService.fromForm(form.deposit, form.depositReceived === 'yes', contract.deposit ?? undefined);
     if (!dep.ok) e.deposit = dep.error;
     setErrors(e);
@@ -106,7 +109,8 @@ export default function EditContractScreen() {
   const handleSave = () => {
     if (!validate()) return;
     const newAnnualValue       = Number(form.annualValue);
-    const newInstallmentsCount = Number(form.installmentsCount);
+    const newInstallmentsCount = Number(form.installmentsCount) || Number(contract.installmentsCount) || 12;
+    const variable = form.incomeMode === 'variable';
     const data = {
       startDate: form.startDate,
       endDate: form.endDate,
@@ -117,6 +121,7 @@ export default function EditContractScreen() {
       currency: form.currency,
       usage: form.usage as any,
       registration: cleanRegistration({ system: (form.regSystem || suggestSystem(form.currency, location)) as RegistrationSystem, number: form.regNumber, date: form.regDate }),
+      variableIncome: variable,
       deposit: (() => { const r = DepositService.fromForm(form.deposit, form.depositReceived === 'yes', contract.deposit ?? undefined); return r.ok ? cleanDeposit(r.value) : contract.deposit ?? null; })(),
     };
 
@@ -125,6 +130,13 @@ export default function EditContractScreen() {
       newInstallmentsCount !== Number(contract.installmentsCount) ||
       form.startDate       !== contract.startDate                 ||
       form.endDate         !== contract.endDate;
+
+    if (variable) {
+      const unpaid = contract.variableIncome ? 0 : payments.filter(p => p.contractId === id && p.status !== 'paid').length;
+      if (unpaid > 0) { setVariableConfirm({ data, unpaid }); return; }
+      doSave(data);
+      return;
+    }
 
     if (financialChange) {
       setPendingData({ ...data, _forceRegenerate: true });
@@ -167,8 +179,17 @@ export default function EditContractScreen() {
         <FormDatePicker label="تاريخ البداية" value={form.startDate} onChange={set('startDate')} required error={errors.startDate} />
         <FormDatePicker label="تاريخ النهاية" value={form.endDate} onChange={set('endDate')} required error={errors.endDate} minDate={form.startDate} />
         <FormSelect label="دولة العقد" value={form.currency} options={COUNTRY_CURRENCY_OPTIONS} onSelect={set('currency')} required />
-        <FormInput label={`القيمة السنوية (${getCurrency(form.currency).symbol})`} value={form.annualValue} onChangeText={set('annualValue')} keyboardType="number-pad" required icon="cash-outline" error={errors.annualValue} />
-        <FormSelect label="عدد الأقساط" value={form.installmentsCount} options={installmentOptions} onSelect={set('installmentsCount')} required error={errors.installmentsCount} />
+        <FormSelect label="نوع الدخل" value={form.incomeMode} onSelect={set('incomeMode')}
+          options={[{ label: 'إيجار ثابت بأقساط', value: 'fixed' }, { label: 'دخل شهري متغيّر (شركة تشغيل)', value: 'variable' }]} />
+        {form.incomeMode === 'variable' && (
+          <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'right', lineHeight: 18 }}>
+            الشركة تحوّل كل شهر مبلغ يختلف حسب دخلها. ما فيه جدول أقساط ولا تأخير، وكل تحويل تسجّله بمبلغه من صفحة العقد.
+          </Text>
+        )}
+        <FormInput label={`${form.incomeMode === 'variable' ? 'القيمة السنوية التقديرية' : 'القيمة السنوية'} (${getCurrency(form.currency).symbol})`} value={form.annualValue} onChangeText={set('annualValue')} keyboardType="number-pad" required icon="cash-outline" error={errors.annualValue} />
+        {form.incomeMode !== 'variable' && (
+          <FormSelect label="عدد الأقساط" value={form.installmentsCount} options={installmentOptions} onSelect={set('installmentsCount')} required error={errors.installmentsCount} />
+        )}
         <FormSelect label="حالة العقد" value={form.status} options={statusOptions} onSelect={set('status')} required />
         <FormInput label={`مبلغ التأمين (${getCurrency(form.currency).symbol}) — اختياري`} value={form.deposit} onChangeText={set('deposit')}
           keyboardType="decimal-pad" icon="shield-checkmark-outline" error={errors.deposit} placeholder="يرجع للمستأجر عند الخروج" />
@@ -196,6 +217,15 @@ export default function EditContractScreen() {
         onClose={() => setSaveError(null)}
         title="تعذّر حفظ التعديل"
         message={saveError ?? ''}
+        variant="warning"
+      />
+      <ConfirmModal
+        visible={!!variableConfirm}
+        onClose={() => setVariableConfirm(null)}
+        onConfirm={() => { const d = variableConfirm?.data; setVariableConfirm(null); doSave(d); }}
+        title="تحويل لدخل متغيّر"
+        message={`بتنحذف ${variableConfirm?.unpaid ?? 0} دفعة غير محصّلة من هذا العقد. الدفعات المحصّلة تبقى كما هي.`}
+        confirmLabel="احذفها واحفظ"
         variant="warning"
       />
       <ConfirmModal

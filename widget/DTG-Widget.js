@@ -75,6 +75,11 @@ async function list(org, col, t, where) {
 
 // ───────────────────────── الحساب ─────────────────────────
 function compute(d, today) {
+  // العقارات المؤرشفة ما تنحسب (نفس التطبيق)
+  const archP = new Set(d.properties.filter(p => p.archived).map(p => p.id));
+  const archU = new Set(d.units.filter(u => archP.has(u.propertyId)).map(u => u.id));
+  const archC = new Set(d.contracts.filter(c => archU.has(c.unitId)).map(c => c.id));
+  d = { ...d, payments: d.payments.filter(p => !archC.has(p.contractId)), contracts: d.contracts.filter(c => !archC.has(c.id)) };
   const con = new Map(d.contracts.map(c => [c.id, c]));
   const unit = new Map(d.units.map(u => [u.id, u]));
   const prop = new Map(d.properties.map(p => [p.id, p]));

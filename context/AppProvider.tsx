@@ -82,6 +82,9 @@ interface AppContextType extends AppState {
   deleteOwner: (id: string) => void;
   addProperty: (property: Property) => void;
   updateProperty: (id: string, data: Partial<Property>) => void;
+  /** العقارات المؤرشفة (مخفية من باقي التطبيق) مع عدد وحداتها */
+  archivedProperties: (Property & { unitsCount: number })[];
+  setPropertyArchived: (id: string, archived: boolean) => void;
   deleteProperty: (id: string) => void;
   addTenant: (tenant: Tenant) => void;
   updateTenant: (id: string, data: Partial<Tenant>) => void;
@@ -1124,7 +1127,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
   }, [applyOwnerFilter, effectiveOwnerId, units, properties]);
 
-  const visibleProperties = useMemo(() => {
+  // ─── العقارات المؤرشفة: تختفي هي وكل ما يتبعها من القوائم والأرقام وسند ───
+  const archivedPropIds = useMemo(() =>
+    new Set(properties.filter(p => (p as any).archived).map(p => p.id)),
+  [properties]);
+  const archivedUnitIds = useMemo(() =>
+    new Set(units.filter(u => archivedPropIds.has(u.propertyId)).map(u => u.id)),
+  [units, archivedPropIds]);
+  const archivedContractIds = useMemo(() =>
+    new Set(contracts.filter(c => archivedUnitIds.has(c.unitId)).map(c => c.id)),
+  [contracts, archivedUnitIds]);
+
+  const ownerVisibleProperties = useMemo(() => {
     if (!applyOwnerFilter) return properties;
     const ownedProps = properties.filter(p => p.ownerId === effectiveOwnerId);
     // كل وحدة خارجية تظهر كعقار مستقل في القائمة والإحصائيات
@@ -1142,22 +1156,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return [...ownedProps, ...synthProps];
   }, [applyOwnerFilter, effectiveOwnerId, properties, externalOwnedUnits]);
 
+  const visibleProperties = useMemo(() =>
+    archivedPropIds.size === 0 ? ownerVisibleProperties
+      : ownerVisibleProperties.filter(p => !archivedPropIds.has(p.id) && !archivedUnitIds.has((p as any)._unitId)),
+  [ownerVisibleProperties, archivedPropIds, archivedUnitIds]);
+
   const visiblePropertyIds = useMemo(() =>
     new Set(visibleProperties.map(p => p.id)),
   [visibleProperties]);
 
   const visibleUnits = useMemo(() => {
-    if (!applyOwnerFilter) return units;
+    const base = archivedUnitIds.size ? units.filter(u => !archivedUnitIds.has(u.id)) : units;
+    if (!applyOwnerFilter) return base;
     const oid = effectiveOwnerId;
     if (!oid) return [];
-    return units.filter(u => {
+    return base.filter(u => {
       // وحدة مملوكة له مباشرة (في عقاره أو عقار آخر)
       if (u.ownerId === oid) return true;
       // وحدة في عقار مملوك له — تظهر حتى لو كانت لمالك آخر (للعرض فقط)
       const prop = properties.find(p => p.id === u.propertyId);
       return prop?.ownerId === oid;
     });
-  }, [applyOwnerFilter, units, effectiveOwnerId, properties]);
+  }, [applyOwnerFilter, units, effectiveOwnerId, properties, archivedUnitIds]);
 
   // الوحدات التي يملكها ملياً (للعقود والمدفوعات فقط — تستثني وحدات الآخرين في عقاراته)
   const financialUnitIds = useMemo(() => {
@@ -1178,17 +1198,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     new Set(visibleUnits.map(u => u.id)),
   [visibleUnits]);
 
-  const visibleContracts = useMemo(() =>
-    applyOwnerFilter ? contracts.filter(c => financialUnitIds.has(c.unitId)) : contracts,
-  [applyOwnerFilter, contracts, financialUnitIds]);
+  const visibleContracts = useMemo(() => {
+    const base = archivedContractIds.size ? contracts.filter(c => !archivedContractIds.has(c.id)) : contracts;
+    return applyOwnerFilter ? base.filter(c => financialUnitIds.has(c.unitId)) : base;
+  }, [applyOwnerFilter, contracts, financialUnitIds, archivedContractIds]);
 
   const visibleContractIds = useMemo(() =>
     new Set(visibleContracts.map(c => c.id)),
   [visibleContracts]);
 
   const visiblePayments = useMemo(() =>
-    applyOwnerFilter ? payments.filter(p => visibleContractIds.has(p.contractId)) : payments,
-  [applyOwnerFilter, payments, visibleContractIds]);
+    applyOwnerFilter ? payments.filter(p => visibleContractIds.has(p.contractId))
+      : archivedContractIds.size ? payments.filter(p => !archivedContractIds.has(p.contractId)) : payments,
+  [applyOwnerFilter, payments, visibleContractIds, archivedContractIds]);
 
   const visibleMaintenance = useMemo(() =>
     applyOwnerFilter
@@ -1196,13 +1218,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           visiblePropertyIds.has(m.propertyId) ||
           (m.unitId ? visibleUnitIds.has(m.unitId) : false)
         )
+      : archivedPropIds.size ? maintenance.filter(m => !archivedPropIds.has(m.propertyId) && !(m.unitId && archivedUnitIds.has(m.unitId)))
       : maintenance,
-  [applyOwnerFilter, maintenance, visiblePropertyIds, visibleUnitIds]);
+  [applyOwnerFilter, maintenance, visiblePropertyIds, visibleUnitIds, archivedPropIds, archivedUnitIds]);
 
   // الحجوزات (بيوت المصيف): تتبع الوحدات المملوكة مالياً للمالك (مثل العقود/الدفعات)
-  const visibleBookings = useMemo(() =>
-    applyOwnerFilter ? bookings.filter(b => financialUnitIds.has(b.unitId)) : bookings,
-  [applyOwnerFilter, bookings, financialUnitIds]);
+  const visibleBookings = useMemo(() => {
+    const base = archivedUnitIds.size ? bookings.filter(b => !archivedUnitIds.has(b.unitId)) : bookings;
+    return applyOwnerFilter ? base.filter(b => financialUnitIds.has(b.unitId)) : base;
+  }, [applyOwnerFilter, bookings, financialUnitIds, archivedUnitIds]);
 
   const visibleOwners = useMemo(() =>
     applyOwnerFilter ? owners.filter(o => o.id === effectiveOwnerId) : owners,
@@ -1219,7 +1243,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   [applyOwnerFilter, auditLogs]);
 
   const visibleTenants = useMemo(() => {
-    if (!applyOwnerFilter) return tenants;
+    if (!applyOwnerFilter) {
+      if (!archivedContractIds.size) return tenants;
+      // مستأجر كل عقوده في عقارات مؤرشفة → يختفي معها
+      return tenants.filter(t => {
+        const cs = contracts.filter(c => c.tenantId === t.id);
+        return cs.length === 0 || cs.some(c => !archivedContractIds.has(c.id));
+      });
+    }
     const oid = effectiveOwnerId;
     return tenants.filter(t =>
       // مستأجر مرتبط بعقد للمالك
@@ -1227,7 +1258,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // أو أضافه المالك مباشرة (بدون عقد بعد)
       (t as any).ownerId === oid
     );
-  }, [applyOwnerFilter, tenants, visibleContracts, effectiveOwnerId]);
+  }, [applyOwnerFilter, tenants, visibleContracts, effectiveOwnerId, contracts, archivedContractIds]);
 
   const visibleAttachments = useMemo(() => {
     if (!applyOwnerFilter) return attachments;
@@ -1779,6 +1810,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     addAuditEntry('add', 'عقار', finalProperty.name, `تم إضافة عقار جديد: ${finalProperty.name}`);
   };
+  const archivedProperties = useMemo(() =>
+    ownerVisibleProperties.filter(p => archivedPropIds.has(p.id))
+      .map(p => ({ ...p, unitsCount: units.filter(u => u.propertyId === p.id).length })),
+  [ownerVisibleProperties, archivedPropIds, units]);
+
+  const setPropertyArchived = (id: string, archived: boolean) => {
+    const prop = properties.find(p => p.id === id);
+    const patch: any = archived ? { archived: true, archivedAt: new Date().toISOString() } : { archived: false };
+    noteLocalWrite('properties', id);
+    setProperties(prev => prev.map(p => p.id === id ? { ...p, ...patch } : p));
+    fs('properties', id, patch, 'update');
+    addAuditEntry('edit', 'عقار', prop?.name || id, archived ? 'نقل العقار للأرشيف' : 'استرجاع العقار من الأرشيف');
+  };
+
   const updateProperty = (id: string, data: Partial<Property>) => {
     // إذا كان هناك cityId في البيانات، نتحقق من وجوده
     let finalData = { ...data };
@@ -2313,6 +2358,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (data.endDate) {
       if (data.endDate < today && contract.status === 'active')        finalData.status = 'expired';
       else if (data.endDate >= today && contract.status === 'expired') finalData.status = 'active';
+    }
+
+    // ── عقد بدخل متغيّر: لا جدول أقساط. عند التفعيل تنحذف الدفعات غير المحصّلة ──
+    const variableNow = finalData.variableIncome ?? contract.variableIncome;
+    if (variableNow) {
+      const removeIds = !contract.variableIncome
+        ? payments.filter(p => p.contractId === id && p.status !== 'paid').map(p => p.id)
+        : [];
+      noteLocalWrite('contracts', id);
+      removeIds.forEach(pid => noteLocalWrite('payments', pid));
+      setContracts(prev => prev.map(c => c.id === id ? { ...c, ...finalData } : c));
+      fs('contracts', id, finalData, 'update');
+      if (removeIds.length) {
+        const rm = new Set(removeIds);
+        setPayments(prev => prev.filter(p => !rm.has(p.id)));
+        removeIds.forEach(pid => fs('payments', pid, {}, 'delete'));
+      }
+      syncUnitForContractStatus(contract, finalData.status ?? contract.status, id);
+      addAuditEntry('edit', 'عقد', contract.contractNumber || id,
+        removeIds.length ? `تحويل العقد لدخل شهري متغيّر وحذف ${removeIds.length} دفعة غير محصّلة` : 'تم تعديل العقد (دخل متغيّر)');
+      return { ok: true };
     }
 
     // ── المسار المالي: خطّط ثم احفظ ذرّياً ────────────────────────────────
@@ -3249,6 +3315,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     <AppContext.Provider value={{
       owners:      visibleOwners,
       properties:  visibleProperties,
+      archivedProperties, setPropertyArchived,
       tenants:     visibleTenants,
       units:       visibleUnits,
       contracts:   visibleContracts,

@@ -128,8 +128,14 @@ async function main() {
       }
       continue;
     }
-    const [payments, contracts, tenants, units, properties] = await Promise.all(
+    const [allPayments, allContracts, tenants, units, properties] = await Promise.all(
       ['payments', 'contracts', 'tenants', 'units', 'properties'].map(c => list(`orgs/${org}`, c)));
+    // العقارات المؤرشفة ما تطلع في التنبيهات (نفس التطبيق)
+    const archProps = new Set(properties.filter((p: any) => p.archived).map((p: any) => p.id));
+    const archUnits = new Set(units.filter((u: any) => archProps.has(u.propertyId)).map((u: any) => u.id));
+    const contracts = allContracts.filter((c: any) => !archUnits.has(c.unitId));
+    const liveContractIds = new Set(contracts.map((c: any) => c.id));
+    const payments = allPayments.filter((p: any) => liveContractIds.has(p.contractId) || !allContracts.some((c: any) => c.id === p.contractId));
     const tenantName = (id: string) => tenants.find(t => t.id === id)?.name || 'مستأجر';
 
     for (const s of subs) {

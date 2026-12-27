@@ -76,6 +76,8 @@ export interface Property {
   currency?:   string;        // عملة العقار
   area?:       number;        // المساحة بالمتر المربع
   unitStructure?: UnitStructure; // single = وحدة رئيسية تلقائية، multi = وحدات يضيفها المستخدم
+  archived?:   boolean;       // مؤرشف: مخفي هو وكل ما يتبعه
+  archivedAt?: string;
   createdAt:   string;
   updatedAt?:  string;
 }

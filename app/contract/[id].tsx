@@ -401,7 +401,11 @@ export default function ContractDetailScreen() {
 
         {/* KPI Row */}
         <View style={[styles.kpiRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {[
+          {(contract.variableIncome ? [
+            { label: 'المدة', text: `${stats.months} شهر`, color: colors.text },
+            { label: 'التحويلات', text: `${stats.paid}`, color: colors.text },
+            { label: 'مجموع اللي وصل', amount: stats.paidAmount, color: colors.success },
+          ] as any[] : [
             { label: 'القيمة السنوية', amount: contract.annualValue, color: colors.primary },
             { label: 'المدة', text: `${stats.months} شهر`, color: colors.text },
             { label: 'الأقساط المدفوعة', text: `${stats.paid}/${contract.installmentsCount}`, color: colors.success },
@@ -409,7 +413,7 @@ export default function ContractDetailScreen() {
             ...(contract.openingCredit
               ? [{ label: 'رصيد مُرحَّل', amount: contract.openingCredit, color: colors.success }]
               : []),
-          ].map((kpi, i) => (
+          ]).map((kpi: any, i: number) => (
             <React.Fragment key={kpi.label}>
               {i > 0 && <View style={[styles.div, { backgroundColor: colors.border }]} />}
               <View style={styles.kpi}>
@@ -424,7 +428,7 @@ export default function ContractDetailScreen() {
         </View>
 
         {/* المدفوع لين الحين */}
-        {(() => {
+        {!contract.variableIncome && (() => {
           const total = stats.paidAmount + stats.unsettled;
           const pct = total > 0 ? Math.round((stats.paidAmount / total) * 100) : 0;
           return (
@@ -452,7 +456,7 @@ export default function ContractDetailScreen() {
         {/* Payment Schedule */}
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.cardHeader}>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>جدول الأقساط</Text>
+            <Text style={[styles.cardTitle, { color: colors.text }]}>{contract.variableIncome ? 'التحويلات الشهرية' : 'جدول الأقساط'}</Text>
             <View style={{ flexDirection: 'row', gap: 14 }}>
               {canWrite && contractPayments.some(p => p.status !== 'paid' && !p.cheque) && (
                 <TouchableOpacity onPress={() => setChequesOpen(true)}>
@@ -460,10 +464,15 @@ export default function ContractDetailScreen() {
                 </TouchableOpacity>
               )}
               <TouchableOpacity onPress={() => router.push(`/record-payment?contractId=${id}` as any)}>
-                <Text style={[styles.cardAction, { color: colors.secondary }]}>تسجيل دفعة</Text>
+                <Text style={[styles.cardAction, { color: colors.secondary }]}>{contract.variableIncome ? 'سجّل تحويل وصل' : 'تسجيل دفعة'}</Text>
               </TouchableOpacity>
             </View>
           </View>
+          {contract.variableIncome && (
+            <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'right', paddingVertical: 6, lineHeight: 18 }}>
+              دخل شهري متغيّر: الشركة تحوّل كل شهر حسب دخلها، فما فيه أقساط مستحقة ولا تأخير.
+            </Text>
+          )}
           {contractPayments.map((p, i) => (
             <TouchableOpacity
               key={p.id}
