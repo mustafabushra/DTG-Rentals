@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp } from '../../context/AppProvider';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { pushState, enablePush } from '../../lib/push';
+import { reportError } from '../../lib/errorReporter';
 
 const KEY = 'dtg-push-ask';
 const WEEK = 7 * 864e5;
@@ -34,13 +35,23 @@ export function PushPrompt() {
 
   if (!show) return null;
   const later = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch {} setShow(false); };
+  // أي نتيجة غير النجاح: نعرض السبب، نأجّل البطاقة أسبوع، ونقفلها لحالها بعد ثواني (ما تعلق على الشاشة)
+  const fail = (text: string) => {
+    setMsg(text);
+    try { localStorage.setItem(KEY, String(Date.now())); } catch {}
+    setTimeout(() => setShow(false), 6000);
+  };
   const enable = async () => {
+    if (busy) return;
     setBusy(true); setMsg(null);
     try {
       const err = await enablePush({ id: currentUser.id, role: currentUser.role, ownerId: currentUser.ownerId });
-      if (err) { setMsg(err); try { localStorage.setItem(KEY, String(Date.now())); } catch {} }
+      if (err) fail(err);
       else { setMsg('تم ✓ بيوصلك تنبيه الدفعات والعقود على جوالك.'); setTimeout(() => setShow(false), 2200); }
-    } catch { setMsg('ما زبط التفعيل. جرّب من الإعدادات ← الإشعارات.'); }
+    } catch (e: any) {
+      reportError(e, 'push-enable');
+      fail(`ما زبط التفعيل (${String(e?.name || e?.message || e).slice(0, 60)}). جرّب من الإعدادات ← الإشعارات.`);
+    }
     setBusy(false);
   };
 
@@ -56,7 +67,7 @@ export function PushPrompt() {
             <Text style={[st.body, { color: colors.textSecondary }]}>{msg ?? 'عشان يوصلك تنبيه لما تستحق دفعة أو يقرب عقد ينتهي، حتى والتطبيق مسكّر.'}</Text>
           </View>
         </View>
-        {!msg?.startsWith('تم') && (
+        {!msg && (
           <View style={st.btns}>
             <TouchableOpacity onPress={later} style={[st.btn, { borderColor: colors.border }]} accessibilityLabel="لاحقاً">
               <Text style={[st.btnText, { color: colors.textSecondary }]}>لاحقاً</Text>

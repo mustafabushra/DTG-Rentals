@@ -44,7 +44,11 @@ export async function enablePush(user: { id: string; role: string; ownerId?: str
   const org = getActiveOrgId();
   const cfg: any = await getOne(org, 'settings', 'push').catch(() => null);
   if (!cfg?.vapidPublic) return 'الإشعارات تتجهّز من جهتنا. جرّب بعد ساعة.';
-  const reg = await navigator.serviceWorker.ready;
+  // ready ما يرجع أبداً لو ما فيه service worker مسجّل — نحطّ له مهلة بدل ما يعلّق الزر
+  const reg = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, rej) => setTimeout(() => rej(new Error('sw-timeout')), 10000)),
+  ]);
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(cfg.vapidPublic) as any });
   const json = sub.toJSON();
