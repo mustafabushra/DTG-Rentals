@@ -15,7 +15,8 @@ import { AttachmentPanel } from '../../components/features/AttachmentPanel';
 import { DeleteButton } from '../../components/ui/DeleteButton';
 import { ConfirmModal, AlertModal } from '../../components/ui/Modal';
 import { useDelete } from '../../hooks/useDelete';
-import { formatCurrency } from '../../data/mockData';
+import { resolvePaymentCurrency, sumByCurrency } from '../../utils/currency';
+import { MoneyStack } from '../../components/ui/MoneyStack';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { shareLabel } from '../../domain/services/DeedService';
 
@@ -52,8 +53,9 @@ export default function OwnerDetailScreen() {
       contracts.filter(c => ownerUnitIds.has(c.unitId)).map(c => c.id)
     );
     const ownerPayments = payments.filter(p => allOwnerContractIds.has(p.contractId));
-    const totalCollected = ownerPayments.filter(p => p.status === 'paid').reduce((sum, p) => sum + p.amount, 0);
-    const pendingAmount = ownerPayments.filter(p => p.status === 'pending' || p.status === 'overdue').reduce((sum, p) => sum + p.amount, 0);
+    const cur = (p: any) => resolvePaymentCurrency(p, contracts as any, units as any, properties as any);
+    const totalCollected = sumByCurrency(ownerPayments.filter(p => p.status === 'paid'), p => p.amount, cur);
+    const pendingAmount = sumByCurrency(ownerPayments.filter(p => p.status === 'pending' || p.status === 'overdue'), p => p.amount, cur);
 
     console.log('[OWNER_STATS]', {
       ownerId: id,
@@ -209,12 +211,12 @@ export default function OwnerDetailScreen() {
         <View style={[styles.finCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.infoTitle, { color: colors.text }]}>الملخص المالي</Text>
           <View style={styles.finRow}>
-            <Text style={[styles.finVal, { color: colors.success }]}>{formatCurrency(stats.totalCollected)}</Text>
+            <MoneyStack size={18} totals={stats.totalCollected} style={[styles.finVal, { color: colors.success }]} />
             <Text style={[styles.finLabel, { color: colors.textSecondary }]}>إجمالي المحصل</Text>
           </View>
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <View style={styles.finRow}>
-            <Text style={[styles.finVal, { color: colors.warning }]}>{formatCurrency(stats.pendingAmount)}</Text>
+            <MoneyStack size={18} totals={stats.pendingAmount} style={[styles.finVal, { color: colors.warning }]} />
             <Text style={[styles.finLabel, { color: colors.textSecondary }]}>المتأخر والمعلق</Text>
           </View>
         </View>

@@ -1,3 +1,4 @@
+import { sumByCurrency, type MoneyTotal } from '../utils/currency';
 import React, { createContext, useContext, useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { setSanadContext } from '../lib/sanadInsights';
 import { Appearance, Alert, Platform, useColorScheme } from 'react-native';
@@ -167,6 +168,9 @@ interface AppContextType extends AppState {
     monthlyRevenue: number;
     leaseMonthlyRevenue: number;
     holidayMonthlyRevenue: number;
+    revenueByCurrency: MoneyTotal[];
+    leaseRevenueByCurrency: MoneyTotal[];
+    holidayRevenueByCurrency: MoneyTotal[];
     holidayOccupancyRate: number;
     holidayUnitsCount: number;
     openMaintenanceRequests: number;
@@ -1415,6 +1419,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const holidayMonthlyRevenue = BookingService.revenueForPeriod(visibleBookings, monthStart, monthEndExcl);
     const holidayOccupancyRate  = BookingService.occupancyRate(visibleBookings, nightlyUnitIds, monthStart, monthEndExcl);
     const monthlyRevenue = leaseMonthlyRevenue + holidayMonthlyRevenue;
+    // نفس الأرقام مفصولة بالعملة — هي اللي تنعرض (الدرهم ما ينجمع على الريال)
+    const unitCurrency = (unitId: string) => {
+      const u = visibleUnits.find(x => x.id === unitId);
+      return u?.currency ?? (visibleProperties.find(p => p.id === u?.propertyId) as any)?.currency ?? 'SAR';
+    };
+    const leaseRevenueByCurrency = sumByCurrency(
+      activeContracts.filter(c => !nightlyUnitIds.has(c.unitId)),
+      c => Math.round(c.annualValue / 12), c => c.currency ?? unitCurrency(c.unitId));
+    const holidayRevenueByCurrency = [...new Set(visibleBookings.map(b => unitCurrency(b.unitId)))]
+      .map(currency => ({ currency, amount: BookingService.revenueForPeriod(visibleBookings.filter(b => unitCurrency(b.unitId) === currency), monthStart, monthEndExcl) }))
+      .filter(t => t.amount > 0);
+    const revenueByCurrency = sumByCurrency([...leaseRevenueByCurrency, ...holidayRevenueByCurrency], t => t.amount, t => t.currency);
     const openMaintenanceRequests = visibleMaintenance.filter(m => m.status === 'new' || m.status === 'in_progress').length;
     const overduePayments = visiblePayments.filter(p => p.status === 'overdue').length;
     const pendingPayments = visiblePayments.filter(p => p.status === 'pending').length;
@@ -1506,6 +1522,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       monthlyRevenue,
       leaseMonthlyRevenue,
       holidayMonthlyRevenue,
+      revenueByCurrency,
+      leaseRevenueByCurrency,
+      holidayRevenueByCurrency,
       holidayOccupancyRate,
       holidayUnitsCount: nightlyUnitIds.size,
       openMaintenanceRequests,

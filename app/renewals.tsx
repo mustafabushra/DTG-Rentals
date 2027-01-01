@@ -16,6 +16,8 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { AlertModal, ConfirmModal } from '../components/ui/Modal';
 import { CurrencyText } from '../components/ui/CurrencyText';
 import { useAppTheme } from '../hooks/useAppTheme';
+import { sumByCurrency } from '../utils/currency';
+import { MoneyStack } from '../components/ui/MoneyStack';
 import { formatDate } from '../data/mockData';
 import { RenewalService, type RenewalRow } from '../domain/services/RenewalService';
 import { CollectionService } from '../domain/services/CollectionService';
@@ -38,6 +40,7 @@ export default function RenewalsScreen() {
     [contracts, tenants, units, properties, today, windowDays],
   );
   const summary = useMemo(() => RenewalService.summarize(rows), [rows]);
+  const valueTotals = useMemo(() => sumByCurrency(rows, r => r.annualValue, r => r.currency), [rows]);
 
   const tierColor = (u: RenewalRow['urgency']) =>
     u === 'expired' ? colors.danger : u === 'critical' ? colors.warning
@@ -99,7 +102,7 @@ export default function RenewalsScreen() {
         </View>
         <View style={[styles.sumDiv, { backgroundColor: colors.border }]} />
         <View style={styles.sumCell}>
-          <CurrencyText amount={summary.totalValue} style={[styles.sumVal, { color: colors.primary }]} />
+          <MoneyStack align="center" totals={valueTotals} style={[styles.sumVal, { color: colors.primary }]} />
           <Text style={[styles.sumLbl, { color: colors.textSecondary }]}>قيمة معرّضة</Text>
         </View>
       </View>

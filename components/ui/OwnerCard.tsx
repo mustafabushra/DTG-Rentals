@@ -6,7 +6,8 @@ import { Theme } from '../../constants/Theme';
 import { Owner } from '../../data/mockData';
 import { DeleteButton } from './DeleteButton';
 import { useApp } from '../../context/AppProvider';
-import { CurrencyText } from './CurrencyText';
+import { MoneyStack } from './MoneyStack';
+import { sumByCurrency } from '../../utils/currency';
 import { useAppTheme } from '../../hooks/useAppTheme';
 
 // لون مميز ثابت لكل مالك بناءً على اسمه
@@ -57,7 +58,8 @@ export function OwnerCard({ owner, onDelete }: OwnerCardProps) {
   const activeContracts = contracts.filter(c =>
     c.status === 'active' && ownerUnits.find(u => u.id === c.unitId)
   );
-  const monthlyRevenue  = activeContracts.reduce((s, c) => s + Math.round(c.annualValue / 12), 0);
+  const monthlyRevenue  = sumByCurrency(activeContracts, c => Math.round(c.annualValue / 12),
+    c => { const u = ownerUnits.find(x => x.id === c.unitId); return c.currency ?? u?.currency ?? (propMap.get(u?.propertyId ?? '') as any)?.currency; });
   const rentedCount     = ownerUnits.filter(u => u.status === 'rented').length;
 
   return (
@@ -131,8 +133,8 @@ export function OwnerCard({ owner, onDelete }: OwnerCardProps) {
           </View>
           <View style={[styles.statDiv, { backgroundColor: colors.border }]} />
           <View style={styles.statItem}>
-            {monthlyRevenue > 0
-              ? <CurrencyText amount={monthlyRevenue} color={colors.primary} size={13} />
+            {monthlyRevenue.length > 0
+              ? <MoneyStack align="center" totals={monthlyRevenue} color={colors.primary} size={13} />
               : <Text style={[styles.statVal, { color: colors.textMuted }]}>—</Text>
             }
             <Text style={[styles.statLbl, { color: colors.textMuted }]}>شهرياً</Text>

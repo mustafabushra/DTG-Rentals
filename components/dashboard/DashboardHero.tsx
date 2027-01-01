@@ -9,7 +9,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { useScreenSize } from '../../hooks/useScreenSize';
-import { CurrencyText } from '../ui/CurrencyText';
+import { MoneyStack } from '../ui/MoneyStack';
+import type { MoneyTotal } from '../../utils/currency';
 
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DAYS = ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -22,8 +23,9 @@ interface Props {
   topInset: number;
   notifCount: number;
   onMenu?: () => void;
-  stats: { properties: number; rented: number; totalUnits: number; monthlyRevenue: number; openMaintenance: number };
-  collection: { collected: number; totalDue: number };
+  stats: { properties: number; rented: number; totalUnits: number; monthlyRevenue: MoneyTotal[]; openMaintenance: number };
+  /** صف لكل عملة بنفس الترتيب، والنسبة محسوبة بعد التحويل للريال */
+  collection: { rate: number; rows: { currency: string; collected: number; totalDue: number }[] };
 }
 
 function greeting(h: number) {
@@ -36,8 +38,9 @@ export function DashboardHero({ firstName, topInset, notifCount, onMenu, stats, 
   const { colors } = useAppTheme();
   const { isMobile, isSmallPhone, hPad } = useScreenSize();
   const now = new Date();
-  const rate = collection.totalDue > 0 ? Math.min(100, Math.round((collection.collected / collection.totalDue) * 100)) : 0;
-  const remaining = Math.max(0, collection.totalDue - collection.collected);
+  const { rate, rows } = collection;
+  const col = (f: (r: typeof rows[number]) => number) => rows.map(r => ({ currency: r.currency, amount: f(r) }));
+  const hasRemaining = rows.some(r => r.totalDue > r.collected);
   const occupancy = stats.totalUnits > 0 ? Math.round((stats.rented / stats.totalUnits) * 100) : 0;
 
   const figures = [
@@ -75,7 +78,7 @@ export function DashboardHero({ firstName, topInset, notifCount, onMenu, stats, 
       <View style={[styles.figures, isMobile && styles.figuresMobile]}>
         <TouchableOpacity onPress={() => router.push('/financial-reports' as any)} style={[styles.revenue, isMobile && { width: '100%' }]} activeOpacity={0.8}>
           <Text style={[styles.figLabel, { color: colors.chromeMuted }]}>الإيراد الشهري المتوقع</Text>
-          <CurrencyText amount={stats.monthlyRevenue} size={isSmallPhone ? 28 : 36} color="#FFFFFF" style={{ fontWeight: '600' }} />
+          <MoneyStack inline totals={stats.monthlyRevenue} size={stats.monthlyRevenue.length > 1 ? (isMobile ? 26 : 32) : (isSmallPhone ? 28 : 36)} color="#FFFFFF" style={{ fontWeight: '600' }} />
         </TouchableOpacity>
         <View style={[styles.figRow, isMobile && { width: '100%' }]}>
           {figures.map((f, i) => (
@@ -107,15 +110,15 @@ export function DashboardHero({ firstName, topInset, notifCount, onMenu, stats, 
         <View style={styles.collectFoot}>
           <View style={styles.collectItem}>
             <Text style={[styles.collectLbl, { color: colors.chromeMuted }]}>تحصّل</Text>
-            <CurrencyText amount={collection.collected} size={14} color="#FFFFFF" />
+            <MoneyStack totals={col(r => r.collected)} size={14} color="#FFFFFF" />
           </View>
           <View style={styles.collectItem}>
             <Text style={[styles.collectLbl, { color: colors.chromeMuted }]}>متبقٍ</Text>
-            <CurrencyText amount={remaining} size={14} color={remaining > 0 ? GOLD_SOFT : '#FFFFFF'} />
+            <MoneyStack totals={col(r => Math.max(0, r.totalDue - r.collected))} size={14} color={hasRemaining ? GOLD_SOFT : '#FFFFFF'} />
           </View>
           <View style={styles.collectItem}>
             <Text style={[styles.collectLbl, { color: colors.chromeMuted }]}>مستحق الشهر</Text>
-            <CurrencyText amount={collection.totalDue} size={14} color={colors.chromeText} />
+            <MoneyStack totals={col(r => r.totalDue)} size={14} color={colors.chromeText} />
           </View>
         </View>
       </TouchableOpacity>

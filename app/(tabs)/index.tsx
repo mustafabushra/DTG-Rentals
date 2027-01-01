@@ -11,7 +11,8 @@ import { KPICard } from '../../components/ui/KPICard';
 import { ListSkeleton, StatSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { formatCurrency, formatDate } from '../../data/mockData';
-import { convertToSAR } from '../../utils/currency';
+import { convertToSAR, resolvePaymentCurrency, sumByCurrency } from '../../utils/currency';
+import { MoneyStack } from '../../components/ui/MoneyStack';
 import { useScreenSize } from '../../hooks/useScreenSize';
 import { useSidebar } from '../../context/SidebarContext';
 import { trackScreen } from '../../lib/analytics';
@@ -332,10 +333,15 @@ export default function DashboardScreen() {
   const collectionData = useMemo(() => {
     const thisMonth = new Date().toISOString().slice(0, 7);
     const monthPayments = payments.filter(p => p.dueDate?.startsWith(thisMonth));
-    const collected = monthPayments.filter(p => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
-    const totalDue  = monthPayments.reduce((s, p) => s + p.amount, 0);
-    return { collected, totalDue };
-  }, [payments]);
+    // كل عملة لحالها؛ النسبة بس تنحسب بعد التحويل للريال
+    const cur  = (p: any) => resolvePaymentCurrency(p, contracts as any, units as any, properties as any);
+    const due  = sumByCurrency(monthPayments, p => p.amount, cur);
+    const paid = sumByCurrency(monthPayments.filter(p => p.status === 'paid'), p => p.amount, cur);
+    const rows = due.map(d => ({ currency: d.currency, totalDue: d.amount, collected: paid.find(x => x.currency === d.currency)?.amount ?? 0 }));
+    const sar  = (f: (r: typeof rows[number]) => number) => rows.reduce((s, r) => s + convertToSAR(f(r), r.currency), 0);
+    const total = sar(r => r.totalDue);
+    return { rows, rate: total > 0 ? Math.min(100, Math.round((sar(r => r.collected) / total) * 100)) : 0 };
+  }, [payments, contracts, units, properties]);
 
   // 2. Expiring contracts (≤30 days)
   const expiringContracts = useMemo(() => {
@@ -683,7 +689,7 @@ export default function DashboardScreen() {
             properties: kpis.totalProperties,
             rented: kpis.rentedUnits,
             totalUnits: units.length,
-            monthlyRevenue: kpis.monthlyRevenue,
+            monthlyRevenue: kpis.revenueByCurrency,
             openMaintenance: kpis.openMaintenanceRequests,
           }}
           collection={collectionData}
@@ -754,12 +760,12 @@ export default function DashboardScreen() {
               <View style={styles.hhSplitRow}>
                 <View style={styles.hhSplitItem}>
                   <Text style={[styles.hhSplitLabel, { color: colors.textMuted }]}>عقود طويلة</Text>
-                  <Text style={[styles.hhSplitVal, { color: colors.text }]}>{formatCurrency(kpis.leaseMonthlyRevenue)} ﷼</Text>
+                  <MoneyStack align="center" totals={kpis.leaseRevenueByCurrency} style={[styles.hhSplitVal, { color: colors.text }]} />
                 </View>
                 <View style={[styles.hhDivider, { backgroundColor: colors.border }]} />
                 <View style={styles.hhSplitItem}>
                   <Text style={[styles.hhSplitLabel, { color: colors.textMuted }]}>حجوزات يومية</Text>
-                  <Text style={[styles.hhSplitVal, { color: colors.purple }]}>{formatCurrency(kpis.holidayMonthlyRevenue)} ﷼</Text>
+                  <MoneyStack align="center" totals={kpis.holidayRevenueByCurrency} style={[styles.hhSplitVal, { color: colors.purple }]} />
                 </View>
               </View>
               <Text style={[styles.hhHint, { color: colors.textMuted }]}>

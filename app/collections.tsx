@@ -18,6 +18,8 @@ import { AlertModal } from '../components/ui/Modal';
 import { CurrencyText } from '../components/ui/CurrencyText';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { formatDate } from '../data/mockData';
+import { sumByCurrency } from '../utils/currency';
+import { MoneyStack } from '../components/ui/MoneyStack';
 import { CollectionService, type CollectionRow } from '../domain/services/CollectionService';
 
 type Scope = 'overdue' | 'soon';
@@ -51,6 +53,11 @@ export default function CollectionsScreen() {
   [allRows, scope]);
 
   const summary = useMemo(() => CollectionService.summarize(allRows), [allRows]);
+  const totals = useMemo(() => {
+    const part = (late: boolean) => sumByCurrency(allRows,
+      r => r.items.filter(i => (i.daysOverdue > 0) === late).reduce((s, i) => s + i.amount, 0), r => r.currency);
+    return { overdue: part(true), upcoming: part(false) };
+  }, [allRows]);
 
   const send = async (row: CollectionRow, channel: 'whatsapp' | 'sms') => {
     const phone = CollectionService.normalizePhone(row.tenantPhone, row.currency);
@@ -89,12 +96,12 @@ export default function CollectionsScreen() {
       {/* ملخّص */}
       <View style={[styles.summary, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sumCell}>
-          <CurrencyText amount={summary.overdueAmount} style={[styles.sumVal, { color: colors.danger }]} />
+          <MoneyStack align="center" totals={totals.overdue} style={[styles.sumVal, { color: colors.danger }]} />
           <Text style={[styles.sumLbl, { color: colors.textSecondary }]}>متأخر ({summary.overdueRows})</Text>
         </View>
         <View style={[styles.sumDiv, { backgroundColor: colors.border }]} />
         <View style={styles.sumCell}>
-          <CurrencyText amount={summary.upcomingAmount} style={[styles.sumVal, { color: colors.warning }]} />
+          <MoneyStack align="center" totals={totals.upcoming} style={[styles.sumVal, { color: colors.warning }]} />
           <Text style={[styles.sumLbl, { color: colors.textSecondary }]}>يستحق قريباً ({summary.upcomingRows})</Text>
         </View>
         <View style={[styles.sumDiv, { backgroundColor: colors.border }]} />

@@ -77,6 +77,21 @@ export function convertToSAR(amount: number, currency?: string | null): number {
   return amount * rate;
 }
 
+export interface MoneyTotal { currency: string; amount: number }
+
+/** مجموع كل عملة لحالها (بدون تحويل)، الأكبر قيمةً أولاً. لا تجمع مبالغ بعملات مختلفة في رقم واحد. */
+export function sumByCurrency<T>(rows: T[], amount: (r: T) => number, currency: (r: T) => string | undefined | null): MoneyTotal[] {
+  const m = new Map<string, number>();
+  for (const r of rows) {
+    const a = Number(amount(r)) || 0;
+    if (!a) continue;
+    const c = currency(r) || 'SAR';
+    m.set(c, (m.get(c) ?? 0) + a);
+  }
+  return [...m].map(([currency, amount]) => ({ currency, amount }))
+    .sort((a, b) => convertToSAR(b.amount, b.currency) - convertToSAR(a.amount, a.currency));
+}
+
 /** خيارات الـ FormSelect */
 export const CURRENCY_OPTIONS = CURRENCIES.map(c => ({
   value: c.code,
