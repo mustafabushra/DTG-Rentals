@@ -1,7 +1,7 @@
 // DTG Rentals Service Worker
 // Cache strategy: cache-first for static assets, network-first for HTML
 
-const CACHE_VERSION = 'dtg-v2';
+const CACHE_VERSION = 'dtg-v3';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 
@@ -43,7 +43,7 @@ self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(STATIC_CACHE).then(cache =>
-      cache.addAll(PRECACHE_URLS)
+      cache.addAll(PRECACHE_URLS.map(u => new Request(u, { cache: 'reload' })))
         .then(() => DIAG.log('INSTALL', 'Precache complete', { urls: PRECACHE_URLS }))
         .catch(err => {
           DIAG.log('INSTALL', 'Precache partial failure (non-fatal)', { error: String(err) });
@@ -86,11 +86,24 @@ self.addEventListener('fetch', event => {
   }
 });
 
+// Firebase يرجّع index.html (حالة 200) لأي ملف انشال بعد تحديث. لو انحفظ مكان ملف JS، التطبيق يعلق على شاشة كحلية.
+const isHtml = r => (r.headers.get('content-type') || '').includes('text/html');
+
+// الصفحة المحفوظة تنفع بس لو ملف التطبيق اللي تطلبه محفوظ معها — غير كذا تفتح صفحة ميتة بعد أي تحديث.
+async function usableShell(res) {
+  if (!res) return null;
+  const src = (await res.clone().text()).match(/\/_expo\/static\/js\/web\/entry-[a-f0-9]+\.js/);
+  if (!src) return null;
+  const js = await caches.match(src[0]);
+  return js && !isHtml(js) ? res : null;
+}
+
 async function cacheFirst(request) {
   const cached = await caches.match(request);
-  if (cached) return cached;
+  if (cached && !isHtml(cached)) return cached;
   try {
     const response = await fetch(request);
+    if (isHtml(response)) return new Response('Not found', { status: 404 });
     if (response.ok) {
       const cache = await caches.open(STATIC_CACHE);
       cache.put(request, response.clone());
@@ -107,9 +120,9 @@ async function networkFirst(request, log = false) {
     const t0 = Date.now();
     // فتح سريع: صفحة التطبيق (navigate) لو النت بطيء أكثر من ثانية ونص، نعرض النسخة المحفوظة
     // على طول، والطلب يكمل في الخلفية ويحدّث النسخة للمرة الجاية.
-    const net = fetch(request).then(r => { if (r.ok) cache.put(request, r.clone()); return r; });
+    const net = fetch(request, request.mode === 'navigate' ? { cache: 'no-cache' } : undefined).then(r => { if (r.ok) cache.put(request, r.clone()); return r; });
     if (request.mode === 'navigate') {
-      const cachedNav = (await cache.match(request)) || (await caches.match('/'));
+      const cachedNav = (await usableShell(await cache.match(request))) || (await usableShell(await caches.match('/')));
       if (cachedNav) {
         const winner = await Promise.race([net.catch(() => null), new Promise(r => setTimeout(() => r('slow'), 1500))]);
         if (winner && winner !== 'slow') return winner;

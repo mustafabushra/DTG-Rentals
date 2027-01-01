@@ -50,7 +50,7 @@ export default function FinancialReportsScreen() {
   const { width } = useWindowDimensions();
   const isMobile  = width < 768;
   const isDesktop = width >= 1024;
-  const { payments, contracts, properties, units, owners, tenants, bookings, systemSettings, updateSystemSettings, currentUser } = useApp();
+  const { payments, contracts, properties, units, owners, tenants, bookings, systemSettings, updateSystemSettings, currentUser, liveFx } = useApp();
   const canEditFx = isAdminRole(currentUser.role);
   const [fxOpen, setFxOpen] = useState(false);
   const [fxDraft, setFxDraft] = useState<Record<string, string>>({});
@@ -270,7 +270,7 @@ export default function FinancialReportsScreen() {
     });
     const rate = revenue > 0 ? Math.min(100, Math.round((collected / revenue) * 100)) : 0;
     return { revenue, collected, overdue, rate };
-  }, [byCountry, months, systemSettings.fxRates]);
+  }, [byCountry, months, systemSettings.fxRates, liveFx]);
 
   // ── Export ─────────────────────────────────────────────────────────────────
   const handleExport = async () => {
@@ -816,7 +816,7 @@ export default function FinancialReportsScreen() {
         }>
         <Text style={{ fontSize: 13, color: colors.textSecondary, textAlign: 'right', lineHeight: 20 }}>
           نستخدمها بس لجمع الدول في رقم واحد بالريال. كل عقار يبقى بعملته الأصلية.
-          {systemSettings.fxUpdatedAt ? `  آخر تحديث: ${systemSettings.fxUpdatedAt.split('T')[0]}` : ''}
+          {liveFx ? `  سعر السوق يتحدّث لحاله كل يوم (آخر سعر ${liveFx.date}). اللي تكتبه هنا يُستخدم بس لو تعذّر جلب سعر السوق.` : systemSettings.fxUpdatedAt ? `  آخر تحديث: ${systemSettings.fxUpdatedAt.split('T')[0]}` : ''}
         </Text>
         {Object.keys(fxDraft).map(code => (
           <FormInput key={code} label={`1 ${getCurrency(code).label} (${code}) = كم ريال؟`} value={fxDraft[code]}

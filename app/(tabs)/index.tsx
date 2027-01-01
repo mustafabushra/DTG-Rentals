@@ -333,14 +333,10 @@ export default function DashboardScreen() {
   const collectionData = useMemo(() => {
     const thisMonth = new Date().toISOString().slice(0, 7);
     const monthPayments = payments.filter(p => p.dueDate?.startsWith(thisMonth));
-    // كل عملة لحالها؛ النسبة بس تنحسب بعد التحويل للريال
     const cur  = (p: any) => resolvePaymentCurrency(p, contracts as any, units as any, properties as any);
-    const due  = sumByCurrency(monthPayments, p => p.amount, cur);
     const paid = sumByCurrency(monthPayments.filter(p => p.status === 'paid'), p => p.amount, cur);
-    const rows = due.map(d => ({ currency: d.currency, totalDue: d.amount, collected: paid.find(x => x.currency === d.currency)?.amount ?? 0 }));
-    const sar  = (f: (r: typeof rows[number]) => number) => rows.reduce((s, r) => s + convertToSAR(f(r), r.currency), 0);
-    const total = sar(r => r.totalDue);
-    return { rows, rate: total > 0 ? Math.min(100, Math.round((sar(r => r.collected) / total) * 100)) : 0 };
+    return sumByCurrency(monthPayments, p => p.amount, cur)
+      .map(d => ({ currency: d.currency, totalDue: d.amount, collected: paid.find(x => x.currency === d.currency)?.amount ?? 0 }));
   }, [payments, contracts, units, properties]);
 
   // 2. Expiring contracts (≤30 days)
@@ -690,6 +686,7 @@ export default function DashboardScreen() {
             rented: kpis.rentedUnits,
             totalUnits: units.length,
             monthlyRevenue: kpis.revenueByCurrency,
+            contractCount: kpis.leaseCountByCurrency,
             openMaintenance: kpis.openMaintenanceRequests,
           }}
           collection={collectionData}
@@ -746,8 +743,8 @@ export default function DashboardScreen() {
           </View>
         )}
 
-        {/* ── Holiday-Home revenue breakdown (only when nightly units exist) ── */}
-        {kpis.holidayUnitsCount > 0 && (
+        {/* ── Holiday-Home revenue breakdown (only when there is booking income this month) ── */}
+        {kpis.holidayRevenueByCurrency.length > 0 && (
           <View style={[styles.sectionPad, { marginTop: isSmallPhone ? 8 : 12 }]}>
             <View style={[styles.hhCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={styles.hhHeader}>

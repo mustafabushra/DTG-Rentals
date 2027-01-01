@@ -26,6 +26,7 @@ import { FileService } from '../domain/services/FileService';
 import type { FileCategory } from '../domain/models';
 import { toPersistentUri, DOCUMENT_IMAGE } from '../lib/imageUtils';
 import { applyFxOverrides } from '../utils/currency';
+import { readCachedFx, refreshFx, type LiveFx } from '../lib/liveFx';
 import { restoreExtras } from '../lib/backupBuilder';
 import { reportError, setErrorContext } from '../lib/errorReporter';
 import { canWriteRole } from '../utils/roleUtils';
@@ -86,6 +87,8 @@ interface AppContextType extends AppState {
   /** العقارات المؤرشفة (مخفية من باقي التطبيق) مع عدد وحداتها */
   archivedProperties: (Property & { unitsCount: number })[];
   setPropertyArchived: (id: string, archived: boolean) => void;
+  /** أسعار السوق اليومية للريال (null = ما وصلت، نستخدم المحفوظة) */
+  liveFx: LiveFx | null;
   deleteProperty: (id: string) => void;
   addTenant: (tenant: Tenant) => void;
   updateTenant: (id: string, data: Partial<Tenant>) => void;
@@ -170,6 +173,8 @@ interface AppContextType extends AppState {
     holidayMonthlyRevenue: number;
     revenueByCurrency: MoneyTotal[];
     leaseRevenueByCurrency: MoneyTotal[];
+    /** عدد العقود اللي يتكوّن منها الإيراد (amount = العدد) */
+    leaseCountByCurrency: MoneyTotal[];
     holidayRevenueByCurrency: MoneyTotal[];
     holidayOccupancyRate: number;
     holidayUnitsCount: number;
@@ -367,7 +372,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const secondaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [cities, setCities] = useState<City[]>([]);
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
-  useEffect(() => { applyFxOverrides(systemSettings.fxRates); }, [systemSettings.fxRates]);
+  // سعر السوق اليومي. يتطبّق أثناء الرسم (مو في effect) عشان المجاميع تحت تنحسب بالسعر الجديد من أول مرة
+  const [liveFx, setLiveFx] = useState<LiveFx | null>(readCachedFx);
+  useEffect(() => { refreshFx().then(fx => { if (fx) setLiveFx(fx); }); }, []);
+  useMemo(() => applyFxOverrides(systemSettings.fxRates, liveFx?.rates), [systemSettings.fxRates, liveFx]);
   // الفاتح هو الأساسي للكل؛ اختيار المستخدم يتحفظ في ملفه (ويتخزن محلياً عشان يطبّق من أول لحظة)
   /** يعيد قراءة ملف المستخدم في الخلفية لما تفشل القراءة الأولى؛ لو تغيّرت المؤسسة أو المالك يعيد التحميل */
   const retryProfileLater = (uid: string, cacheKey: string, used: any) => {
@@ -1424,9 +1432,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const u = visibleUnits.find(x => x.id === unitId);
       return u?.currency ?? (visibleProperties.find(p => p.id === u?.propertyId) as any)?.currency ?? 'SAR';
     };
-    const leaseRevenueByCurrency = sumByCurrency(
-      activeContracts.filter(c => !nightlyUnitIds.has(c.unitId)),
-      c => Math.round(c.annualValue / 12), c => c.currency ?? unitCurrency(c.unitId));
+    const leaseContracts = activeContracts.filter(c => !nightlyUnitIds.has(c.unitId));
+    const contractCurrency = (c: Contract) => c.currency ?? unitCurrency(c.unitId);
+    const leaseRevenueByCurrency = sumByCurrency(leaseContracts, c => Math.round(c.annualValue / 12), contractCurrency);
+    const leaseCountByCurrency   = sumByCurrency(leaseContracts, () => 1, contractCurrency);
     const holidayRevenueByCurrency = [...new Set(visibleBookings.map(b => unitCurrency(b.unitId)))]
       .map(currency => ({ currency, amount: BookingService.revenueForPeriod(visibleBookings.filter(b => unitCurrency(b.unitId) === currency), monthStart, monthEndExcl) }))
       .filter(t => t.amount > 0);
@@ -1524,6 +1533,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       holidayMonthlyRevenue,
       revenueByCurrency,
       leaseRevenueByCurrency,
+      leaseCountByCurrency,
       holidayRevenueByCurrency,
       holidayOccupancyRate,
       holidayUnitsCount: nightlyUnitIds.size,
@@ -3335,6 +3345,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       owners:      visibleOwners,
       properties:  visibleProperties,
       archivedProperties, setPropertyArchived,
+      liveFx,
       tenants:     visibleTenants,
       units:       visibleUnits,
       contracts:   visibleContracts,

@@ -282,6 +282,9 @@ export default function RootLayout() {
     return () => navigator.serviceWorker.removeEventListener('message', h);
   }, []);
 
+  // علامة إن كود التطبيق اشتغل — بدونها app/+html.tsx يعتبر الصفحة ميتة ويعيد فتحها
+  useEffect(() => { if (Platform.OS === 'web' && typeof window !== 'undefined') (window as any).__dtgBooted = true; }, []);
+
   // شاشة الافتتاح (من app/+html.tsx) تختفي أول ما يجهز التطبيق ويرسم أول شاشة
   useEffect(() => {
     if (!authReady || Platform.OS !== 'web') return;

@@ -35,7 +35,7 @@ export function CurrencyText({ amount, style, color, size = 14, currency }: Prop
   return (
     <View style={styles.row}>
       <Text style={[styles.text, { color: resolvedColor, fontSize: size }, style]}>
-        {formatted}{' '}
+        {formatted}
       </Text>
       {meta.useSVG
         ? <RiyalSymbol size={size * 0.85} color={resolvedColor} />
@@ -46,6 +46,6 @@ export function CurrencyText({ amount, style, color, size = 14, currency }: Prop
 }
 
 const styles = StyleSheet.create({
-  row:  { flexDirection: 'row', alignItems: 'center' },
+  row:  { flexDirection: 'row', alignItems: 'center', columnGap: 4 },
   text: { fontWeight: '600' },
 });

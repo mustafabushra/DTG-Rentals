@@ -236,7 +236,29 @@ export default function Root({ children }: PropsWithChildren) {
               setTimeout(function(){if(bg)bg.remove();},380);
               el.classList.add('out');setTimeout(function(){el.remove();},380);
             };
-            setTimeout(window.__dtgHideBoot,10000);
+            setTimeout(function(){if(window.__dtgBooted)window.__dtgHideBoot();},10000);
+            // التطبيق ما اشتغل (صفحة قديمة محفوظة تطلب ملف انشال بعد تحديث): نمسح المحفوظ ونعيد الفتح مرة وحدة.
+            // ما يلمس تسجيل الدخول ولا البيانات — الكاش بس.
+            var tried=false;
+            function recover(){
+              if(window.__dtgBooted||tried||navigator.onLine===false)return;tried=true;
+              var last=0;try{last=+sessionStorage.getItem('dtg-recover')||0;}catch(e){}
+              if(Date.now()-last<60000){
+                window.__dtgHideBoot();
+                var d=document.createElement('div');d.setAttribute('style','position:fixed;inset:0;z-index:2147483001;background:#021C36;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px;font-size:17px');
+                d.innerHTML='<div>التطبيق ما فتح. تأكد من النت وجرّب مرة ثانية.</div><button style="background:#D4BC8A;color:#021C36;border:0;border-radius:10px;padding:12px 28px;font:inherit;font-weight:700">افتح من جديد</button>';
+                d.querySelector('button').onclick=function(){try{sessionStorage.removeItem('dtg-recover');}catch(e){}location.reload();};
+                document.body.appendChild(d);return;
+              }
+              try{sessionStorage.setItem('dtg-recover',String(Date.now()));}catch(e){}
+              var go=function(){location.reload();};
+              if(window.caches)caches.keys().then(function(k){return Promise.all(k.map(function(x){return caches.delete(x);}));}).then(go,go);else go();
+            }
+            window.addEventListener('error',function(e){
+              var src=(e.target&&e.target.src)||e.filename||'';
+              if(/\\/_expo\\/static\\/js\\/web\\/entry-/.test(src))recover();
+            },true);
+            window.addEventListener('load',function(){setTimeout(recover,8000);});
           })();
         ` }} />
         {/* Static landing page — visible to crawlers before JS loads, hidden once React mounts */}
