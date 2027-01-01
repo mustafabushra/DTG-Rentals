@@ -356,6 +356,7 @@ export default function SettingsScreen() {
               <Item icon="location-outline" label="المدن" onPress={() => router.push('/cities')} />
               <Item icon="documents-outline" label="رفع مستندات الوحدات" sub="سندات ومخططات دفعة وحدة — تتعبّى الملكية تلقائياً" onPress={() => router.push('/import-deeds' as any)} />
               <Item icon="document-attach-outline" label="استيراد عقارات من Excel" onPress={() => router.push('/bulk-import-properties')} />
+              {isAdmin && <Item icon="cloud-upload-outline" label="استيراد عقود من ملف" sub="عقود مع مستأجريها ودفعاتها وشيكاتها دفعة وحدة" onPress={() => router.push('/import-contracts' as any)} />}
               <Item icon="time-outline" label="سجل الإجراءات" sub="مين عدّل إيش ومتى" onPress={() => router.push('/audit-log')} />
             </Group>
           </>
